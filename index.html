@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>生活小工具大廳 - 選餐輪盤</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts (Noto Sans TC 與 Inter) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Inter"', '"Noto Sans TC"', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: {
+                            50: '#fff1f2',
+                            100: '#ffe4e6',
+                            500: '#f43f5e',
+                            600: '#e11d48',
+                            700: '#be123c',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* 自訂動畫與樣式 */
+        body {
+            background-color: #f8fafc;
+            background-image: radial-gradient(#e2e8f0 1px, transparent 1px);
+            background-size: 24px 24px;
+        }
+        
+        /* 隱藏滾動條但保持功能 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* 輪盤指針跳動動畫 */
+        @keyframes pointerBounce {
+            0%, 100% { transform: translateX(-50%) rotate(0deg); }
+            50% { transform: translateX(-50%) rotate(-12deg); }
+        }
+        .pointer-tick {
+            animation: pointerBounce 0.1s ease-in-out;
+        }
+
+        /* 頁面切換淡入 */
+        .fade-in {
+            animation: fadeIn 0.3s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- 頂部導覽列 -->
+    <header class="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-slate-200/80">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3 cursor-pointer" onclick="switchView('hub')">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-orange-400 flex items-center justify-center text-white shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+                </div>
+                <span class="font-bold text-lg tracking-tight text-slate-900">生活工具箱</span>
+            </div>
+
+            <!-- 返回大廳按鈕 (在子應用中顯示) -->
+            <button id="back-to-hub-btn" onclick="switchView('hub')" class="hidden items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                返回大廳
+            </button>
+        </div>
+    </header>
+
+    <!-- 主要內容區域 -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
+
+        <!-- 視圖 1: 應用程式選擇大廳 (Hub) -->
+        <section id="view-hub" class="fade-in">
+            <div class="mb-8 sm:mb-12 text-center sm:text-left">
+                <h1 class="text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight mb-3">
+                    今天想使用什麼工具？
+                </h1>
+                <p class="text-slate-500 text-base sm:text-lg max-w-2xl">
+                    選擇一個應用程式開始使用。我們為您準備了實用的日常小幫手，讓生活決定更輕鬆。
+                </p>
+            </div>
+
+            <!-- 應用程式卡片網格 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                
+                <!-- 第一個選項：選餐輪盤 -->
+                <a href="food.html" class="group relative bg-white rounded-3xl p-6 shadow-sm border border-slate-200/80 hover:shadow-xl hover:border-rose-200 hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col justify-between overflow-hidden">
+                    <!-- 裝飾背景圓圈 -->
+                    <div class="absolute -right-8 -top-8 w-32 h-32 bg-rose-50 rounded-full group-hover:scale-125 transition-transform duration-500"></div>
+                    
+                    <div class="relative z-10">
+                        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-rose-500 to-orange-400 text-white flex items-center justify-center shadow-md shadow-rose-200 mb-5 text-2xl">
+                            🍜
+                        </div>
+                        <div class="flex items-center gap-2 mb-2">
+                            <h2 class="text-xl font-bold text-slate-900 group-hover:text-rose-600 transition-colors">選餐輪盤</h2>
+                            <span class="px-2 py-0.5 text-[11px] font-semibold bg-rose-100 text-rose-600 rounded-full">熱門</span>
+                        </div>
+                        <p class="text-slate-500 text-sm leading-relaxed">
+                            不知道吃什麼嗎？轉動幸運輪盤，一秒解決您的選擇困難症！支援自訂與儲存菜單。
+                        </p>
+                    </div>
+
+                    <div class="relative z-10 mt-6 flex items-center text-sm font-semibold text-rose-600">
+                        立即開始
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 ml-1 group-hover:translate-x-1 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                    </div>
+                </a>
+
+                <!-- 佔位選項 2：即將推出 -->
+                <div class="relative bg-white/60 rounded-3xl p-6 border border-dashed border-slate-300 flex flex-col justify-between opacity-75">
+                    <div>
+                        <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-5 text-2xl">
+                            ⏱️
+                        </div>
+                        <div class="flex items-center gap-2 mb-2">
+                            <h2 class="text-xl font-bold text-slate-700">專注番茄鐘</h2>
+                            <span class="px-2 py-0.5 text-[11px] font-semibold bg-slate-200 text-slate-600 rounded-full">籌備中</span>
+                        </div>
+                        <p class="text-slate-500 text-sm leading-relaxed">
+                            25分鐘專注工作與5分鐘休息循環，提升您的每日工作與學習效率。
+                        </p>
+                    </div>
+                    <div class="mt-6 text-sm font-medium text-slate-400">
+                        敬請期待...
+                    </div>
+                </div>
+
+                <!-- 佔位選項 3：即將推出 -->
+                <div class="relative bg-white/60 rounded-3xl p-6 border border-dashed border-slate-300 flex flex-col justify-between opacity-75">
+                    <div>
+                        <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-5 text-2xl">
+                            💰
+                        </div>
+                        <div class="flex items-center gap-2 mb-2">
+                            <h2 class="text-xl font-bold text-slate-700">分帳計算機</h2>
+                            <span class="px-2 py-0.5 text-[11px] font-semibold bg-slate-200 text-slate-600 rounded-full">籌備中</span>
+                        </div>
+                        <p class="text-slate-500 text-sm leading-relaxed">
+                            聚餐出遊必備，輕鬆計算每個人應該支付的金額，告別複雜算術。
+                        </p>
+                    </div>
+                    <div class="mt-6 text-sm font-medium text-slate-400">
+                        敬請期待...
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- 視圖 2: 選餐輪盤 (Meal Roulette) -->
+        <section id="view-wheel" class="hidden fade-in">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                
+                <!-- 左側：輪盤主體 -->
+                <div class="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 flex flex-col items-center">
+                    <div class="w-full flex items-center justify-between mb-6">
+                        <div>
+                            <h2 class="text-2xl font-bold text-slate-900">選餐輪盤</h2>
+                            <p class="text-sm text-slate-500">點擊下方按鈕決定今天吃什麼</p>
+                        </div>
+                        <span id="option-count-badge" class="px-3 py-1 bg-rose-50 text-rose-600 text-xs font-bold rounded-full">
+                            8 個選項
+                        </span>
+                    </div>
+
+                    <!-- 輪盤容器 -->
+                    <div class="relative w-full max-w-[360px] aspect-square my-4 flex items-center justify-center">
+                        <!-- 頂部指針 -->
+                        <div id="wheel-pointer" class="absolute -top-3 left-1/2 -translate-x-1/2 z-20 drop-shadow-md origin-top">
+                            <svg width="36" height="42" viewBox="0 0 36 42" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M18 42L2 14C2 6.26801 8.26801 0 16 0H20C27.732 0 34 6.26801 34 14L18 42Z" fill="#e11d48"/>
+                                <circle cx="18" cy="14" r="6" fill="white"/>
+                            </svg>
+                        </div>
+
+                        <!-- 輪盤外框陰影 -->
+                        <div class="w-full h-full rounded-full p-2.5 bg-slate-100 shadow-inner border border-slate-200 flex items-center justify-center">
+                            <canvas id="wheel-canvas" class="w-full h-full rounded-full shadow-md"></canvas>
+                        </div>
+
+                        <!-- 中心按鈕裝飾 -->
+                        <button onclick="spinWheel()" id="center-spin-btn" class="absolute w-16 h-16 rounded-full bg-white shadow-lg border-4 border-rose-500 flex items-center justify-center text-rose-600 font-bold text-sm hover:scale-105 active:scale-95 transition-transform z-10 cursor-pointer">
+                            GO!
+                        </button>
+                    </div>
+
+                    <!-- 旋轉按鈕 -->
+                    <button id="spin-btn" onclick="spinWheel()" class="mt-6 w-full max-w-xs py-4 px-8 rounded-2xl bg-gradient-to-r from-rose-500 to-orange-500 text-white font-bold text-lg shadow-lg shadow-rose-200 hover:shadow-xl hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                        開始轉動輪盤
+                    </button>
+                </div>
+
+                <!-- 右側：菜單管理 -->
+                <div class="lg:col-span-5 bg-white rounded-3xl p-6 shadow-sm border border-slate-200/80 flex flex-col max-h-[600px]">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-bold text-slate-900">編輯餐點清單</h3>
+                        <button onclick="resetDefaultOptions()" class="text-xs font-medium text-slate-400 hover:text-rose-500 transition-colors">
+                            恢復預設
+                        </button>
+                    </div>
+
+                    <!-- 新增輸入框 -->
+                    <form onsubmit="addOption(event)" class="flex gap-2 mb-4">
+                        <input type="text" id="new-option-input" placeholder="輸入餐點名稱 (例如：滷肉飯)" maxlength="15"
+                            class="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-rose-500 text-sm transition-all">
+                        <button type="submit" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer shrink-0">
+                            新增
+                        </button>
+                    </form>
+
+                    <!-- 選項列表 -->
+                    <div id="options-list" class="flex-1 overflow-y-auto pr-1 space-y-2 no-scrollbar min-h-[200px] max-h-[380px]">
+                        <!-- 由 JS 動態生成 -->
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 結果彈窗 (Custom Modal) -->
+    <div id="result-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl transform transition-all scale-95 opacity-0" id="result-modal-content">
+            <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-rose-100 text-3xl flex items-center justify-center">
+                🎉
+            </div>
+            <p class="text-sm font-semibold text-rose-500 uppercase tracking-wider mb-1">今天就吃這個！</p>
+            <h3 id="result-text" class="text-3xl font-bold text-slate-900 mb-6 break-words">
+                牛肉麵
+            </h3>
+            <div class="flex gap-3">
+                <button onclick="closeResultModal()" class="flex-1 py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition-colors cursor-pointer">
+                    關閉
+                </button>
+                <button onclick="closeResultModal(); spinWheel();" class="flex-1 py-3 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-semibold text-sm shadow-md shadow-rose-200 transition-colors cursor-pointer">
+                    再轉一次
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 簡易訊息提示框 (取代 alert) -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl bg-slate-900 text-white text-sm font-medium shadow-xl opacity-0 pointer-events-none transition-all duration-300 translate-y-4">
+        提示訊息
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. 狀態與設定
+        // ==========================================
+        const DEFAULT_OPTIONS = [
+            "牛肉麵", "滷肉飯", "拉麵", "義大利麵", 
+            "便利商店", "便當", "水餃", "麥當勞"
+        ];
+
+        // 柔和且高辨識度的配色盤
+        const COLORS = [
+            "#f43f5e", "#fb923c", "#facc15", "#4ade80", 
+            "#2dd4bf", "#38bdf8", "#818cf8", "#c084fc",
+            "#f472b6", "#a3e635"
+        ];
+
+        let options = JSON.parse(localStorage.getItem('meal_wheel_options')) || [...DEFAULT_OPTIONS];
+        let currentAngle = 0; // 目前輪盤角度 (弧度)
+        let isSpinning = false;
+        let animationFrameId = null;
+
+        const canvas = document.getElementById('wheel-canvas');
+        const ctx = canvas.getContext('2d');
+
+        // ==========================================
+        // 2. 視圖切換邏輯 (App Hub <-> 選餐輪盤)
+        // ==========================================
+        function switchView(viewName) {
+            const hubView = document.getElementById('view-hub');
+            const wheelView = document.getElementById('view-wheel');
+            const backBtn = document.getElementById('back-to-hub-btn');
+
+            if (viewName === 'hub') {
+                hubView.classList.remove('hidden');
+                wheelView.classList.add('hidden');
+                backBtn.classList.add('hidden');
+                backBtn.classList.remove('flex');
+            } else if (viewName === 'wheel') {
+                hubView.classList.add('hidden');
+                wheelView.classList.remove('hidden');
+                backBtn.classList.remove('hidden');
+                backBtn.classList.add('flex');
+                // 確保切換過來時 Canvas 尺寸正確並重新繪製
+                setTimeout(() => {
+                    resizeCanvas();
+                    renderOptionsList();
+                }, 50);
+            }
+        }
+
+        // ==========================================
+        // 3. 訊息提示 (Toast)
+        // ==========================================
+        let toastTimeout;
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.remove('opacity-0', 'translate-y-4');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-4');
+                toast.classList.remove('opacity-100', 'translate-y-0');
+            }, 2500);
+        }
+
+        // ==========================================
+        // 4. 菜單選項管理
+        // ==========================================
+        function saveOptions() {
+            localStorage.setItem('meal_wheel_options', JSON.stringify(options));
+            document.getElementById('option-count-badge').textContent = `${options.length} 個選項`;
+        }
+
+        function renderOptionsList() {
+            const listEl = document.getElementById('options-list');
+            listEl.innerHTML = '';
+
+            if (options.length === 0) {
+                listEl.innerHTML = `<div class="text-center py-8 text-slate-400 text-sm">目前沒有選項，請在上方新增！</div>`;
+                return;
+            }
+
+            options.forEach((opt, index) => {
+                const color = COLORS[index % COLORS.length];
+                const item = document.createElement('div');
+                item.className = "flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100 hover:border-slate-200 transition-colors group";
+                item.innerHTML = `
+                    <div class="flex items-center gap-3 overflow-hidden">
+                        <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background-color: ${color}"></span>
+                        <span class="text-sm font-medium text-slate-700 truncate">${escapeHtml(opt)}</span>
+                    </div>
+                    <button onclick="removeOption(${index})" class="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer" title="刪除">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                `;
+                listEl.appendChild(item);
+            });
+            saveOptions();
+        }
+
+        function addOption(e) {
+            e.preventDefault();
+            if (isSpinning) {
+                showToast("輪盤轉動中，請稍候再編輯");
+                return;
+            }
+            const input = document.getElementById('new-option-input');
+            const val = input.value.trim();
+            if (!val) return;
+            if (options.length >= 20) {
+                showToast("最多只能新增 20 個選項喔！");
+                return;
+            }
+            options.push(val);
+            input.value = '';
+            renderOptionsList();
+            drawWheel();
+            showToast(`已新增「${val}」`);
+        }
+
+        function removeOption(index) {
+            if (isSpinning) {
+                showToast("輪盤轉動中，請稍候再編輯");
+                return;
+            }
+            if (options.length <= 2) {
+                showToast("輪盤至少需要 2 個選項！");
+                return;
+            }
+            const removed = options.splice(index, 1)[0];
+            renderOptionsList();
+            drawWheel();
+            showToast(`已刪除「${removed}」`);
+        }
+
+        function resetDefaultOptions() {
+            if (isSpinning) return;
+            options = [...DEFAULT_OPTIONS];
+            renderOptionsList();
+            drawWheel();
+            showToast("已恢復預設菜單");
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // ==========================================
+        // 5. 輪盤繪製與旋轉動畫
+        // ==========================================
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            if (!container) return;
+            const size = container.clientWidth - 20; // 扣除 padding
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = size * dpr;
+            canvas.height = size * dpr;
+            canvas.style.width = `${size}px`;
+            canvas.style.height = `${size}px`;
+            ctx.scale(dpr, dpr);
+            drawWheel();
+        }
+
+        function drawWheel() {
+            const dpr = window.devicePixelRatio || 1;
+            const width = canvas.width / dpr;
+            const height = canvas.height / dpr;
+            const centerX = width / 2;
+            const centerY = height / 2;
+            const radius = Math.min(centerX, centerY);
+
+            ctx.clearRect(0, 0, width, height);
+
+            if (options.length === 0) return;
+
+            const arc = (2 * Math.PI) / options.length;
+
+            for (let i = 0; i < options.length; i++) {
+                const angle = currentAngle + i * arc;
+                
+                // 繪製扇形
+                ctx.beginPath();
+                ctx.fillStyle = COLORS[i % COLORS.length];
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, angle, angle + arc);
+                ctx.lineTo(centerX, centerY);
+                ctx.fill();
+
+                // 扇形邊框
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = "#ffffff";
+                ctx.stroke();
+
+                // 繪製文字
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(angle + arc / 2);
+                ctx.textAlign = "right";
+                ctx.fillStyle = "#ffffff";
+                ctx.font = `bold ${Math.max(12, Math.min(18, radius / 11))}px "Noto Sans TC", sans-serif`;
+                ctx.shadowColor = "rgba(0,0,0,0.2)";
+                ctx.shadowBlur = 4;
+                
+                let text = options[i];
+                if (text.length > 7) text = text.substring(0, 6) + '…';
+                ctx.fillText(text, radius - 22, 6);
+                ctx.restore();
+            }
+        }
+
+        function spinWheel() {
+            if (isSpinning) return;
+            if (options.length < 2) {
+                showToast("至少需要 2 個選項才能轉動！");
+                return;
+            }
+
+            isSpinning = true;
+            const spinBtn = document.getElementById('spin-btn');
+            const centerBtn = document.getElementById('center-spin-btn');
+            spinBtn.disabled = true;
+            centerBtn.disabled = true;
+            spinBtn.textContent = "命運轉動中...";
+
+            // 隨機旋轉圈數 (5 ~ 8 圈) + 隨機額外角度
+            const extraSpins = 5 + Math.random() * 3;
+            const targetRotation = extraSpins * 2 * Math.PI + Math.random() * 2 * Math.PI;
+            const startAngle = currentAngle;
+            const duration = 4200; // 動畫時間 4.2 秒
+            const startTime = performance.now();
+
+            function easeOutQuart(t) {
+                return 1 - Math.pow(1 - t, 4);
+            }
+
+            function animate(now) {
+                const elapsed = now - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const easedProgress = easeOutQuart(progress);
+
+                currentAngle = startAngle + targetRotation * easedProgress;
+                drawWheel();
+
+                if (progress < 1) {
+                    animationFrameId = requestAnimationFrame(animate);
+                } else {
+                    isSpinning = false;
+                    spinBtn.disabled = false;
+                    centerBtn.disabled = false;
+                    spinBtn.textContent = "開始轉動輪盤";
+                    determineWinner();
+                }
+            }
+
+            animationFrameId = requestAnimationFrame(animate);
+        }
+
+        function determineWinner() {
+            const arc = (2 * Math.PI) / options.length;
+            // 指針在正上方 (即 270 度 = 1.5 * PI 弧度)
+            const pointerAngle = (1.5 * Math.PI) % (2 * Math.PI);
+            // 計算相對於輪盤的角度
+            let normalizedAngle = (pointerAngle - currentAngle) % (2 * Math.PI);
+            if (normalizedAngle < 0) normalizedAngle += 2 * Math.PI;
+
+            const winningIndex = Math.floor(normalizedAngle / arc) % options.length;
+            const winner = options[winningIndex];
+            showResultModal(winner);
+        }
+
+        // ==========================================
+        // 6. 結果彈窗控制
+        // ==========================================
+        function showResultModal(winnerText) {
+            const modal = document.getElementById('result-modal');
+            const content = document.getElementById('result-modal-content');
+            document.getElementById('result-text').textContent = winnerText;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => {
+                content.classList.remove('scale-95', 'opacity-0');
+                content.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+
+        function closeResultModal() {
+            const modal = document.getElementById('result-modal');
+            const content = document.getElementById('result-modal-content');
+            content.classList.remove('scale-100', 'opacity-100');
+            content.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }, 200);
+        }
+
+        // 監聽視窗縮放
+        window.addEventListener('resize', () => {
+            if (!document.getElementById('view-wheel').classList.contains('hidden')) {
+                resizeCanvas();
+            }
+        });
+
+        // 初始化
+        window.onload = function() {
+            renderOptionsList();
+        };
+    </script>
+</body>
+</html>

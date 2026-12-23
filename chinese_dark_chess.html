@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>中國暗棋 - 單人 AI / QR Code 雙人連線對戰</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- QRCode.js for generating invite QR codes -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Google Fonts: Noto Serif TC for traditional chess aesthetic -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: radial-gradient(circle at center, #3b2618 0%, #1c1008 100%);
+            color: #f3e8d6;
+            overscroll-behavior: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .font-chess {
+            font-family: 'Noto Serif TC', serif;
+        }
+        /* Wood board texture */
+        .board-wood {
+            background-color: #d9a05b;
+            background-image: 
+                repeating-linear-gradient(45deg, rgba(139, 90, 43, 0.08) 0px, rgba(139, 90, 43, 0.08) 2px, transparent 2px, transparent 10px),
+                linear-gradient(to bottom right, #e5b371, #c1823c);
+            box-shadow: 0 20px 35px -10px rgba(0,0,0,0.7), inset 0 2px 4px rgba(255,255,255,0.4), inset 0 -4px 8px rgba(84,48,17,0.6);
+        }
+        .grid-cell {
+            border: 1.5px solid #5a3416;
+            background-color: rgba(255, 238, 204, 0.15);
+            position: relative;
+        }
+        /* Piece styles */
+        .piece {
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s;
+            box-shadow: 0 5px 8px rgba(0,0,0,0.45), inset 0 2px 3px rgba(255,255,255,0.6), inset 0 -3px 5px rgba(0,0,0,0.3);
+        }
+        .piece-hidden {
+            background: radial-gradient(circle at 35% 35%, #2f6b47, #163d26);
+            border: 3px solid #d4af37;
+            color: #d4af37;
+        }
+        .piece-hidden:hover {
+            transform: scale(1.05);
+        }
+        .piece-revealed {
+            background: radial-gradient(circle at 35% 35%, #fdf4e3, #e6cfa3);
+            border: 3px solid #8c5a2b;
+        }
+        .piece-red {
+            color: #c81e1e;
+            text-shadow: 0 1px 0 rgba(255,255,255,0.8);
+        }
+        .piece-black {
+            color: #1f2937;
+            text-shadow: 0 1px 0 rgba(255,255,255,0.8);
+        }
+        .piece-selected {
+            transform: scale(1.12) translateY(-4px);
+            box-shadow: 0 12px 20px rgba(0,0,0,0.6), 0 0 0 4px #facc15 !important;
+            z-index: 20;
+        }
+        .cell-valid-target::after {
+            content: '';
+            position: absolute;
+            width: 30%;
+            height: 30%;
+            border-radius: 9999px;
+            background-color: rgba(250, 204, 21, 0.85);
+            box-shadow: 0 0 10px #facc15;
+            pointer-events: none;
+            animation: pulse-dot 1.2s infinite;
+        }
+        .cell-valid-capture::after {
+            content: '';
+            position: absolute;
+            inset: 4px;
+            border-radius: 9999px;
+            border: 4px dashed #ef4444;
+            pointer-events: none;
+            animation: spin-slow 8s linear infinite;
+        }
+        .last-move-highlight {
+            background-color: rgba(250, 204, 21, 0.28) !important;
+        }
+        @keyframes pulse-dot {
+            0%, 100% { transform: scale(1); opacity: 0.9; }
+            50% { transform: scale(1.3); opacity: 0.5; }
+        }
+        @keyframes spin-slow {
+            100% { transform: rotate(360deg); }
+        }
+        @keyframes flip-in {
+            0% { transform: rotateY(90deg) scale(0.8); }
+            100% { transform: rotateY(0deg) scale(1); }
+        }
+        .animate-flip {
+            animation: flip-in 0.3s ease-out forwards;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); }
+        ::-webkit-scrollbar-thumb { background: rgba(217,160,91,0.5); border-radius: 3px; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-2 sm:p-4">
+
+    <!-- Main Container -->
+    <div id="app" class="w-full max-w-4xl flex flex-col items-center gap-4">
+
+        <!-- Header -->
+        <header class="w-full flex flex-wrap items-center justify-between gap-2 px-2">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-amber-600 border-2 border-amber-300 flex items-center justify-center font-chess font-bold text-xl text-amber-50 shadow-lg">
+                    將
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-chess font-black text-amber-200 tracking-wider">中國暗棋</h1>
+                    <p id="modeBadge" class="text-xs text-amber-400/90 font-medium">經典台灣規則 · 32子盲棋</p>
+                </div>
+            </div>
+            
+            <div id="topActions" class="hidden items-center gap-2">
+                <button id="soundToggleBtn" class="px-3 py-1.5 rounded-lg bg-amber-950/70 border border-amber-700/60 text-amber-200 text-sm hover:bg-amber-900 transition flex items-center gap-1.5" title="切換音效">
+                    <span id="soundIcon">🔊</span>
+                </button>
+                <button id="rulesBtn" class="px-3 py-1.5 rounded-lg bg-amber-950/70 border border-amber-700/60 text-amber-200 text-sm hover:bg-amber-900 transition">
+                    規則說明
+                </button>
+                <button id="backToMenuBtn" class="px-3 py-1.5 rounded-lg bg-red-950/80 border border-red-700/60 text-red-200 text-sm hover:bg-red-900 transition">
+                    返回大廳
+                </button>
+            </div>
+        </header>
+
+        <!-- Lobby Screen -->
+        <section id="lobbyScreen" class="w-full max-w-md mt-6 bg-amber-950/70 backdrop-blur-md border border-amber-700/50 rounded-2xl p-6 sm:p-8 shadow-2xl flex flex-col items-center text-center">
+            <div class="w-20 h-20 rounded-full bg-gradient-to-br from-emerald-700 to-emerald-950 border-4 border-amber-400 flex items-center justify-center mb-5 shadow-xl">
+                <span class="font-chess text-4xl font-black text-amber-300">帥</span>
+            </div>
+            <h2 class="text-2xl font-chess font-bold text-amber-100 mb-2">歡迎來到暗棋對弈</h2>
+            <p class="text-sm text-amber-300/80 mb-8">支援單人挑戰電腦 AI，或產生專屬 QR Code 邀請親友即時連線對戰。</p>
+            
+            <div class="w-full flex flex-col gap-3">
+                <button id="startSingleBtn" class="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-amber-950 font-bold text-lg shadow-lg shadow-amber-900/40 transition transform hover:-translate-y-0.5 active:translate-y-0 flex items-center justify-center gap-2">
+                    <span>🤖</span> 單人遊戲 (對戰 AI)
+                </button>
+                
+                <div class="flex items-center gap-2 my-1">
+                    <div class="flex-1 h-px bg-amber-700/40"></div>
+                    <span class="text-xs text-amber-400/70">或 雙人連線</span>
+                    <div class="flex-1 h-px bg-amber-700/40"></div>
+                </div>
+
+                <button id="createRoomBtn" class="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-600 hover:to-emerald-500 text-white font-bold text-lg shadow-lg shadow-emerald-950/50 transition transform hover:-translate-y-0.5 active:translate-y-0 flex items-center justify-center gap-2">
+                    <span>📱</span> 建立房間 (產生 QR Code)
+                </button>
+                
+                <button id="showRulesLobbyBtn" class="mt-3 text-sm text-amber-300/80 hover:text-amber-200 underline underline-offset-4">
+                    查看台灣暗棋規則與大小順序
+                </button>
+            </div>
+        </section>
+
+        <!-- QR Code Invite Modal / Waiting Screen -->
+        <section id="inviteModal" class="hidden w-full max-w-md bg-amber-950/90 backdrop-blur-md border border-amber-600/60 rounded-2xl p-6 shadow-2xl flex flex-col items-center text-center">
+            <h3 class="text-xl font-chess font-bold text-amber-200 mb-1">邀請對手加入房間</h3>
+            <p class="text-xs text-amber-300/80 mb-4">請另一位玩家掃描下方 QR Code 或開啟邀請連結</p>
+            
+            <div class="bg-white p-3 rounded-xl shadow-inner mb-4" id="qrcodeContainer"></div>
+            
+            <div class="w-full flex items-center gap-2 bg-black/30 rounded-lg p-2 border border-amber-700/40 mb-4">
+                <input id="inviteLinkInput" type="text" readonly class="flex-1 bg-transparent text-xs text-amber-100 outline-none truncate" value="連線準備中...">
+                <button id="copyLinkBtn" class="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-amber-950 text-xs font-bold whitespace-nowrap transition">
+                    複製連結
+                </button>
+            </div>
+
+            <div class="flex items-center gap-2 text-amber-300 text-sm mb-5">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping"></span>
+                <span id="waitingStatusText">等待對方掃碼加入...</span>
+            </div>
+
+            <div class="flex gap-2 w-full">
+                <button id="cancelInviteBtn" class="flex-1 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-sm font-medium transition">
+                    取消返回
+                </button>
+            </div>
+        </section>
+
+        <!-- Game Screen -->
+        <section id="gameScreen" class="hidden w-full flex flex-col items-center gap-3">
+            
+            <!-- Status Bar -->
+            <div class="w-full max-w-3xl grid grid-cols-3 gap-2 items-center bg-amber-950/75 border border-amber-700/50 rounded-xl p-2.5 sm:p-3 shadow-lg">
+                <!-- Player 1 (You) -->
+                <div id="p1Card" class="flex items-center gap-2 p-1.5 rounded-lg transition-all border border-transparent">
+                    <div id="p1ColorDot" class="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-stone-700 border-2 border-amber-400/50 flex items-center justify-center font-chess font-bold text-sm sm:text-base shadow">
+                        ?
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-xs sm:text-sm font-bold text-amber-100 truncate">我方</div>
+                        <div id="p1ColorLabel" class="text-[11px] text-amber-400">未定色</div>
+                    </div>
+                </div>
+
+                <!-- Turn Indicator -->
+                <div class="flex flex-col items-center justify-center text-center">
+                    <div id="turnBanner" class="text-xs sm:text-sm font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/40 whitespace-nowrap">
+                        請翻開第一顆棋
+                    </div>
+                    <div id="roomInfoText" class="text-[10px] text-amber-400/70 mt-1 truncate max-w-full"></div>
+                </div>
+
+                <!-- Player 2 (Opponent) -->
+                <div id="p2Card" class="flex items-center justify-end gap-2 p-1.5 rounded-lg transition-all border border-transparent">
+                    <div class="min-w-0 text-right">
+                        <div id="p2NameLabel" class="text-xs sm:text-sm font-bold text-amber-100 truncate">電腦 AI</div>
+                        <div id="p2ColorLabel" class="text-[11px] text-amber-400">未定色</div>
+                    </div>
+                    <div id="p2ColorDot" class="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-stone-700 border-2 border-amber-400/50 flex items-center justify-center font-chess font-bold text-sm sm:text-base shadow">
+                        ?
+                    </div>
+                </div>
+            </div>
+
+            <!-- The Chess Board (8 cols x 4 rows) -->
+            <div class="w-full max-w-3xl board-wood p-2.5 sm:p-4 rounded-2xl border-4 border-[#5a3416] relative">
+                <div id="chessBoard" class="w-full aspect-[2/1] grid grid-cols-8 grid-rows-4 border border-[#5a3416] rounded overflow-hidden">
+                    <!-- 32 cells generated by JS -->
+                </div>
+            </div>
+
+            <!-- Captured Pieces Graveyard -->
+            <div class="w-full max-w-3xl grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div class="bg-amber-950/60 border border-red-900/50 rounded-xl p-2.5">
+                    <div class="text-xs font-bold text-red-400 mb-1.5 flex justify-between">
+                        <span>已被吃掉的紅棋</span>
+                        <span id="redDeadCount">0 / 16</span>
+                    </div>
+                    <div id="redGraveyard" class="flex flex-wrap gap-1 min-h-[28px]"></div>
+                </div>
+                <div class="bg-amber-950/60 border border-stone-700/60 rounded-xl p-2.5">
+                    <div class="text-xs font-bold text-stone-300 mb-1.5 flex justify-between">
+                        <span>已被吃掉的黑棋</span>
+                        <span id="blackDeadCount">0 / 16</span>
+                    </div>
+                    <div id="blackGraveyard" class="flex flex-wrap gap-1 min-h-[28px]"></div>
+                </div>
+            </div>
+
+            <!-- Controls below board -->
+            <div class="flex flex-wrap items-center justify-center gap-2 mt-1">
+                <button id="restartGameBtn" class="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-amber-950 font-bold text-sm shadow transition">
+                    重新開局
+                </button>
+                <button id="showQrDuringGameBtn" class="hidden px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm shadow transition">
+                    顯示 QR Code
+                </button>
+            </div>
+        </section>
+
+    </div>
+
+    <!-- Custom Toast Message -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-stone-900/95 border border-amber-500/60 text-amber-100 text-sm shadow-2xl pointer-events-none opacity-0 transition-opacity duration-300 z-50">
+        提示訊息
+    </div>
+
+    <!-- Rules Modal -->
+    <div id="rulesModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-amber-950 border-2 border-amber-600 rounded-2xl max-w-md w-full p-5 shadow-2xl text-amber-100">
+            <h3 class="text-xl font-chess font-bold text-amber-300 mb-3">台灣暗棋規則說明</h3>
+            <ul class="space-y-2 text-sm text-amber-100/90 leading-relaxed list-disc pl-5">
+                <li><strong>翻棋定色：</strong>開局 32 顆棋子背面朝上。第一位翻棋者，翻到哪種顏色即代表該顏色，另一位玩家則為另一色。</li>
+                <li><strong>大小順序：</strong>將(帥) &gt; 士(仕) &gt; 象(相) &gt; 車(俥) &gt; 馬(傌) &gt; 包(炮) &gt; 卒(兵)。</li>
+                <li><strong>特殊吃法：</strong>
+                    <ul class="list-circle pl-4 mt-1 text-amber-200/90">
+                        <li><strong>兵/卒</strong> 可以吃 <strong>帥/將</strong>，但 帥/將 <strong>不能</strong> 吃 兵/卒。</li>
+                        <li><strong>炮/包</strong> 必須<strong>隔一顆任意棋子</strong>（不論明暗、敵我）才能跳吃敵方棋子；平常移動與其他棋子相同（上下左右一格空位）。</li>
+                    </ul>
+                </li>
+                <li><strong>勝負判定：</strong>將對方的棋子全部吃光，或對方無子可動即獲勝。</li>
+            </ul>
+            <button id="closeRulesBtn" class="mt-5 w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-amber-950 font-bold transition">
+                我知道了
+            </button>
+        </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="gameOverModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-amber-950 border-2 border-amber-400 rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
+            <div id="winnerEmoji" class="text-5xl mb-3">🏆</div>
+            <h3 id="winnerTitle" class="text-2xl font-chess font-black text-amber-200 mb-2">紅方獲勝！</h3>
+            <p id="winnerSubtitle" class="text-sm text-amber-300/80 mb-6">恭喜贏得這場精彩的對弈！</p>
+            <div class="flex gap-2">
+                <button id="playAgainBtn" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-amber-950 font-bold transition">
+                    再玩一局
+                </button>
+                <button id="backMenuFromOverBtn" class="flex-1 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold transition">
+                    返回大廳
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK & Game Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================
+        // 1. Firebase Initialization (for QR Code Online Multiplayer)
+        // ==========================================
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let isFirebaseReady = false;
+
+        async function initFirebase() {
+            try {
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    db = getFirestore(app);
+                    auth = getAuth(app);
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                        currentUser = cred.user;
+                    } else {
+                        const cred = await signInAnonymously(auth);
+                        currentUser = cred.user;
+                    }
+                    isFirebaseReady = true;
+                }
+            } catch (err) {
+                console.warn("Firebase init failed or not configured. Single player mode works normally.", err);
+            }
+        }
+
+        // ==========================================
+        // 2. Sound Effects (Web Audio API - No external files)
+        // ==========================================
+        let soundEnabled = true;
+        let audioCtx = null;
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                if (type === 'flip') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(320, now);
+                    osc.frequency.exponentialRampToValueAtTime(140, now + 0.08);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.09);
+                    osc.start(now); osc.stop(now + 0.1);
+                } else if (type === 'move') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.exponentialRampToValueAtTime(90, now + 0.07);
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+                    osc.start(now); osc.stop(now + 0.09);
+                } else if (type === 'capture') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(180, now);
+                    osc.frequency.exponentialRampToValueAtTime(60, now + 0.14);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                    osc.start(now); osc.stop(now + 0.16);
+                } else if (type === 'win') {
+                    [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.connect(g); g.connect(audioCtx.destination);
+                        o.type = 'triangle';
+                        o.frequency.value = freq;
+                        g.gain.setValueAtTime(0.15, now + i * 0.12);
+                        g.gain.exponentialRampToValueAtTime(0.01, now + i * 0.12 + 0.35);
+                        o.start(now + i * 0.12); o.stop(now + i * 0.12 + 0.35);
+                    });
+                }
+            } catch (e) {}
+        }
+
+        // ==========================================
+        // 3. Chess Constants & Rules
+        // ==========================================
+        const COLS = 8;
+        const ROWS = 4;
+        const PIECE_DEFS = [
+            { rank: 7, red: '帥', black: '將', count: 1 },
+            { rank: 6, red: '仕', black: '士', count: 2 },
+            { rank: 5, red: '相', black: '象', count: 2 },
+            { rank: 4, red: '俥', black: '車', count: 2 },
+            { rank: 3, red: '傌', black: '馬', count: 2 },
+            { rank: 2, red: '炮', black: '包', count: 2 },
+            { rank: 1, red: '兵', black: '卒', count: 5 }
+        ];
+
+        // Global Game State
+        let mode = 'lobby'; // 'lobby' | 'single' | 'online'
+        let roomId = null;
+        let myRole = 'host'; // 'host' | 'guest'
+        let unsubscribeRoom = null;
+
+        let state = {
+            board: [], // 32 items: null or { id, color: 'red'|'black', rank: 1-7, text: '帥', revealed: boolean }
+            turn: 'host', // 'host' | 'guest'
+            hostColor: null, // 'red' | 'black' | null
+            guestColor: null,
+            deadRed: [],
+            deadBlack: [],
+            lastMove: null, // { from: idx, to: idx }
+            winner: null, // 'red' | 'black' | null
+            status: 'waiting' // 'waiting' | 'playing' | 'ended'
+        };
+
+        let selectedIdx = null;
+        let aiTimer = null;
+
+        function createShuffledBoard() {
+            const pieces = [];
+            let idCounter = 0;
+            ['red', 'black'].forEach(color => {
+                PIECE_DEFS.forEach(def => {
+                    for (let i = 0; i < def.count; i++) {
+                        pieces.push({
+                            id: idCounter++,
+                            color,
+                            rank: def.rank,
+                            text: color === 'red' ? def.red : def.black,
+                            revealed: false
+                        });
+                    }
+                });
+            });
+            // Fisher-Yates shuffle
+            for (let i = pieces.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [pieces[i], pieces[j]] = [pieces[j], pieces[i]];
+            }
+            return pieces;
+        }
+
+        function idxToRC(idx) {
+            return { r: Math.floor(idx / COLS), c: idx % COLS };
+        }
+        function rcToIdx(r, c) {
+            if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return -1;
+            return r * COLS + c;
+        }
+
+        function canCapture(attacker, defender) {
+            if (!attacker || !defender || !defender.revealed) return false;
+            if (attacker.color === defender.color) return false;
+            // Cannon rule handled separately by jump count
+            if (attacker.rank === 2) return true;
+            // Soldier (1) captures General (7)
+            if (attacker.rank === 1 && defender.rank === 7) return true;
+            // General (7) CANNOT capture Soldier (1)
+            if (attacker.rank === 7 && defender.rank === 1) return false;
+            return attacker.rank >= defender.rank;
+        }
+
+        function getValidMoves(fromIdx, board = state.board) {
+            const piece = board[fromIdx];
+            if (!piece || !piece.revealed) return [];
+            const { r, c } = idxToRC(fromIdx);
+            const moves = [];
+            const dirs = [[-1,0], [1,0], [0,-1], [0,1]];
+
+            for (const [dr, dc] of dirs) {
+                const nr = r + dr;
+                const nc = c + dc;
+                const nIdx = rcToIdx(nr, nc);
+                if (nIdx === -1) continue;
+
+                const target = board[nIdx];
+                if (target === null) {
+                    moves.push({ to: nIdx, isCapture: false });
+                } else if (piece.rank !== 2 && canCapture(piece, target)) {
+                    moves.push({ to: nIdx, isCapture: true });
+                }
+
+                // Cannon jump capture
+                if (piece.rank === 2) {
+                    let screenFound = false;
+                    let cr = r + dr;
+                    let cc = c + dc;
+                    while (cr >= 0 && cr < ROWS && cc >= 0 && cc < COLS) {
+                        const curIdx = rcToIdx(cr, cc);
+                        const curPiece = board[curIdx];
+                        if (curPiece !== null) {
+                            if (!screenFound) {
+                                screenFound = true;
+                            } else {
+                                if (curPiece.revealed && curPiece.color !== piece.color) {
+                                    moves.push({ to: curIdx, isCapture: true });
+                                }
+                                break;
+                            }
+                        }
+                        cr += dr;
+                        cc += dc;
+                    }
+                }
+            }
+            return moves;
+        }
+
+        function checkWinner(board, deadRed, deadBlack) {
+            if (deadRed.length === 16) return 'black';
+            if (deadBlack.length === 16) return 'red';
+            return null;
+        }
+
+        // ==========================================
+        // 4. DOM Elements & UI Helpers
+        // ==========================================
+        const lobbyScreen = document.getElementById('lobbyScreen');
+        const inviteModal = document.getElementById('inviteModal');
+        const gameScreen = document.getElementById('gameScreen');
+        const topActions = document.getElementById('topActions');
+        const chessBoardEl = document.getElementById('chessBoard');
+        const toastEl = document.getElementById('toast');
+        const rulesModal = document.getElementById('rulesModal');
+        const gameOverModal = document.getElementById('gameOverModal');
+
+        function showToast(msg) {
+            toastEl.textContent = msg;
+            toastEl.classList.remove('opacity-0');
+            clearTimeout(toastEl._timer);
+            toastEl._timer = setTimeout(() => toastEl.classList.add('opacity-0'), 2500);
+        }
+
+        function getMyColor() {
+            return myRole === 'host' ? state.hostColor : state.guestColor;
+        }
+        function getOppColor() {
+            return myRole === 'host' ? state.guestColor : state.hostColor;
+        }
+        function isMyTurn() {
+            if (state.winner) return false;
+            if (mode === 'single') return state.turn === 'host';
+            return state.turn === myRole;
+        }
+
+        function renderBoard() {
+            chessBoardEl.innerHTML = '';
+            const validTargets = selectedIdx !== null ? getValidMoves(selectedIdx) : [];
+
+            for (let i = 0; i < 32; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'grid-cell flex items-center justify-center p-1 sm:p-1.5 cursor-pointer';
+                
+                if (state.lastMove && (state.lastMove.from === i || state.lastMove.to === i)) {
+                    cell.classList.add('last-move-highlight');
+                }
+
+                const targetInfo = validTargets.find(m => m.to === i);
+                if (targetInfo) {
+                    cell.classList.add(targetInfo.isCapture ? 'cell-valid-capture' : 'cell-valid-target');
+                }
+
+                const piece = state.board[i];
+                if (piece) {
+                    const pEl = document.createElement('div');
+                    pEl.className = 'piece w-[88%] h-[88%] rounded-full flex items-center justify-center font-chess font-black text-lg sm:text-2xl md:text-3xl select-none';
+                    
+                    if (!piece.revealed) {
+                        pEl.classList.add('piece-hidden');
+                        pEl.innerHTML = '<span class="text-xs sm:text-sm opacity-60">✦</span>';
+                    } else {
+                        pEl.classList.add('piece-revealed', piece.color === 'red' ? 'piece-red' : 'piece-black');
+                        pEl.textContent = piece.text;
+                        if (state.lastMove && state.lastMove.from === null && state.lastMove.to === i) {
+                            pEl.classList.add('animate-flip');
+                        }
+                    }
+
+                    if (selectedIdx === i) {
+                        pEl.classList.add('piece-selected');
+                    }
+                    cell.appendChild(pEl);
+                }
+
+                cell.addEventListener('click', () => handleCellClick(i));
+                chessBoardEl.appendChild(cell);
+            }
+
+            renderStatusBar();
+            renderGraveyards();
+        }
+
+        function renderStatusBar() {
+            const myColor = getMyColor();
+            const oppColor = getOppColor();
+            
+            const p1Dot = document.getElementById('p1ColorDot');
+            const p1Label = document.getElementById('p1ColorLabel');
+            const p2Dot = document.getElementById('p2ColorDot');
+            const p2Label = document.getElementById('p2ColorLabel');
+            const p2Name = document.getElementById('p2NameLabel');
+            const turnBanner = document.getElementById('turnBanner');
+            const p1Card = document.getElementById('p1Card');
+            const p2Card = document.getElementById('p2Card');
+
+            p2Name.textContent = mode === 'single' ? '電腦 AI' : '遠端對手';
+
+            if (!myColor) {
+                p1Dot.className = 'w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-stone-700 border-2 border-amber-400/50 flex items-center justify-center font-chess font-bold text-sm sm:text-base shadow';
+                p1Dot.textContent = '?'; p1Label.textContent = '未定色';
+                p2Dot.className = p1Dot.className;
+                p2Dot.textContent = '?'; p2Label.textContent = '未定色';
+            } else {
+                p1Dot.className = `w-8 h-8 sm:w-10 sm:h-10 rounded-full border-2 flex items-center justify-center font-chess font-bold text-sm sm:text-base shadow ${myColor === 'red' ? 'bg-red-700 border-red-300 text-white' : 'bg-stone-900 border-stone-400 text-white'}`;
+                p1Dot.textContent = myColor === 'red' ? '紅' : '黑';
+                p1Label.textContent = myColor === 'red' ? '紅方' : '黑方';
+
+                p2Dot.className = `w-8 h-8 sm:w-10 sm:h-10 rounded-full border-2 flex items-center justify-center font-chess font-bold text-sm sm:text-base shadow ${oppColor === 'red' ? 'bg-red-700 border-red-300 text-white' : 'bg-stone-900 border-stone-400 text-white'}`;
+                p2Dot.textContent = oppColor === 'red' ? '紅' : '黑';
+                p2Label.textContent = oppColor === 'red' ? '紅方' : '黑方';
+            }
+
+            if (state.winner) {
+                turnBanner.textContent = state.winner === 'red' ? '紅方獲勝' : '黑方獲勝';
+                p1Card.classList.remove('border-amber-400', 'bg-amber-500/15');
+                p2Card.classList.remove('border-amber-400', 'bg-amber-500/15');
+            } else if (isMyTurn()) {
+                turnBanner.textContent = myColor ? '輪到您走棋' : '請翻開第一顆棋';
+                turnBanner.className = 'text-xs sm:text-sm font-bold px-2.5 py-1 rounded-full bg-amber-500 text-amber-950 shadow whitespace-nowrap';
+                p1Card.classList.add('border-amber-400', 'bg-amber-500/15');
+                p2Card.classList.remove('border-amber-400', 'bg-amber-500/15');
+            } else {
+                turnBanner.textContent = mode === 'single' ? 'AI 思考中...' : '等待對手走棋...';
+                turnBanner.className = 'text-xs sm:text-sm font-bold px-2.5 py-1 rounded-full bg-stone-800 text-stone-300 border border-stone-600 whitespace-nowrap';
+                p2Card.classList.add('border-amber-400', 'bg-amber-500/15');
+                p1Card.classList.remove('border-amber-400', 'bg-amber-500/15');
+            }
+
+            if (state.winner) {
+                const isMeWin = myColor === state.winner;
+                document.getElementById('winnerEmoji').textContent = isMeWin ? '🏆' : '😔';
+                document.getElementById('winnerTitle').textContent = state.winner === 'red' ? '紅方獲勝！' : '黑方獲勝！';
+                document.getElementById('winnerSubtitle').textContent = isMeWin ? '恭喜您贏得這場對弈！' : '再接再厲，下一局贏回來！';
+                gameOverModal.classList.remove('hidden');
+            } else {
+                gameOverModal.classList.add('hidden');
+            }
+        }
+
+        function renderGraveyards() {
+            const redG = document.getElementById('redGraveyard');
+            const blackG = document.getElementById('blackGraveyard');
+            redG.innerHTML = state.deadRed.map(t => `<span class="w-6 h-6 rounded-full bg-[#fdf4e3] border border-red-700 text-red-700 font-chess font-bold text-xs flex items-center justify-center shadow-sm">${t}</span>`).join('');
+            blackG.innerHTML = state.deadBlack.map(t => `<span class="w-6 h-6 rounded-full bg-[#fdf4e3] border border-stone-800 text-stone-900 font-chess font-bold text-xs flex items-center justify-center shadow-sm">${t}</span>`).join('');
+            document.getElementById('redDeadCount').textContent = `${state.deadRed.length} / 16`;
+            document.getElementById('blackDeadCount').textContent = `${state.deadBlack.length} / 16`;
+        }
+
+        // ==========================================
+        // 5. Player Actions & Move Execution
+        // ==========================================
+        function handleCellClick(idx) {
+            if (!isMyTurn()) {
+                showToast('現在不是您的回合！');
+                return;
+            }
+            const piece = state.board[idx];
+            const myColor = getMyColor();
+
+            // 1. Flip a hidden piece
+            if (piece && !piece.revealed) {
+                selectedIdx = null;
+                executeFlip(idx, myRole);
+                return;
+            }
+
+            // 2. If already selected a piece, check if clicking a valid target
+            if (selectedIdx !== null) {
+                if (selectedIdx === idx) {
+                    selectedIdx = null;
+                    renderBoard();
+                    return;
+                }
+                const validMoves = getValidMoves(selectedIdx);
+                const move = validMoves.find(m => m.to === idx);
+                if (move) {
+                    executeMove(selectedIdx, idx, myRole);
+                    selectedIdx = null;
+                    return;
+                }
+            }
+
+            // 3. Select own revealed piece
+            if (piece && piece.revealed && piece.color === myColor) {
+                selectedIdx = idx;
+                renderBoard();
+            } else {
+                selectedIdx = null;
+                renderBoard();
+            }
+        }
+
+        async function executeFlip(idx, actorRole) {
+            const newBoard = state.board.map(p => p ? { ...p } : null);
+            const target = newBoard[idx];
+            target.revealed = true;
+
+            let hostColor = state.hostColor;
+            let guestColor = state.guestColor;
+            if (!hostColor) {
+                if (actorRole === 'host') {
+                    hostColor = target.color;
+                    guestColor = target.color === 'red' ? 'black' : 'red';
+                } else {
+                    guestColor = target.color;
+                    hostColor = target.color === 'red' ? 'black' : 'red';
+                }
+            }
+
+            const nextState = {
+                ...state,
+                board: newBoard,
+                hostColor,
+                guestColor,
+                turn: actorRole === 'host' ? 'guest' : 'host',
+                lastMove: { from: null, to: idx }
+            };
+
+            playSound('flip');
+            await commitState(nextState);
+        }
+
+        async function executeMove(fromIdx, toIdx, actorRole) {
+            const newBoard = state.board.map(p => p ? { ...p } : null);
+            const attacker = newBoard[fromIdx];
+            const defender = newBoard[toIdx];
+            const deadRed = [...state.deadRed];
+            const deadBlack = [...state.deadBlack];
+
+            let captured = false;
+            if (defender) {
+                captured = true;
+                if (defender.color === 'red') deadRed.push(defender.text);
+                else deadBlack.push(defender.text);
+            }
+
+            newBoard[toIdx] = attacker;
+            newBoard[fromIdx] = null;
+
+            const winner = checkWinner(newBoard, deadRed, deadBlack);
+            const nextState = {
+                ...state,
+                board: newBoard,
+                deadRed,
+                deadBlack,
+                turn: actorRole === 'host' ? 'guest' : 'host',
+                lastMove: { from: fromIdx, to: toIdx },
+                winner,
+                status: winner ? 'ended' : 'playing'
+            };
+
+            playSound(winner ? 'win' : (captured ? 'capture' : 'move'));
+            await commitState(nextState);
+        }
+
+        async function commitState(nextState) {
+            state = nextState;
+            renderBoard();
+
+            if (mode === 'online' && roomId && isFirebaseReady && currentUser) {
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'dark_chess_rooms', roomId);
+                try {
+                    await updateDoc(roomRef, {
+                        boardJson: JSON.stringify(state.board),
+                        turn: state.turn,
+                        hostColor: state.hostColor,
+                        guestColor: state.guestColor,
+                        deadRed: state.deadRed,
+                        deadBlack: state.deadBlack,
+                        lastMove: state.lastMove,
+                        winner: state.winner,
+                        status: state.status
+                    });
+                } catch (e) {
+                    console.error("Failed to sync state:", e);
+                    showToast("連線同步失敗，請檢查網路");
+                }
+            } else if (mode === 'single' && !state.winner && state.turn === 'guest') {
+                clearTimeout(aiTimer);
+                aiTimer = setTimeout(performAIMove, 650);
+            }
+        }
+
+        // ==========================================
+        // 6. Single Player AI
+        // ==========================================
+        function performAIMove() {
+            if (mode !== 'single' || state.turn !== 'guest' || state.winner) return;
+            const aiColor = state.guestColor;
+            
+            // Collect all possible captures, moves, and hidden flips
+            const captures = [];
+            const normalMoves = [];
+            const flips = [];
+
+            for (let i = 0; i < 32; i++) {
+                const p = state.board[i];
+                if (!p) continue;
+                if (!p.revealed) {
+                    flips.push(i);
+                } else if (p.color === aiColor) {
+                    const moves = getValidMoves(i);
+                    for (const m of moves) {
+                        if (m.isCapture) {
+                            const target = state.board[m.to];
+                            captures.push({ from: i, to: m.to, score: target.rank * 10 });
+                        } else {
+                            normalMoves.push({ from: i, to: m.to });
+                        }
+                    }
+                }
+            }
+
+            // Priority 1: Best Capture
+            if (captures.length > 0) {
+                captures.sort((a, b) => b.score - a.score);
+                const pick = captures[0];
+                executeMove(pick.from, pick.to, 'guest');
+                return;
+            }
+
+            // Priority 2: Flip a hidden piece (most common fun play in dark chess)
+            if (flips.length > 0 && (normalMoves.length === 0 || Math.random() < 0.72)) {
+                const pick = flips[Math.floor(Math.random() * flips.length)];
+                executeFlip(pick, 'guest');
+                return;
+            }
+
+            // Priority 3: Random normal move
+            if (normalMoves.length > 0) {
+                const pick = normalMoves[Math.floor(Math.random() * normalMoves.length)];
+                executeMove(pick.from, pick.to, 'guest');
+                return;
+            }
+        }
+
+        // ==========================================
+        // 7. Online Room & QR Code Invite
+        // ==========================================
+        function generateRoomId() {
+            return 'room_' + Math.random().toString(36).substring(2, 9);
+        }
+
+        function showQrInvite(id) {
+            let inviteUrl = '';
+            try {
+                if (window.location.href && window.location.href.startsWith('http')) {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('room', id);
+                    inviteUrl = url.toString();
+                } else {
+                    throw new Error('Non-HTTP URL');
+                }
+            } catch (e) {
+                inviteUrl = `https://dark-chess-game.example.com/?room=${encodeURIComponent(id)}`;
+            }
+
+            const container = document.getElementById('qrcodeContainer');
+            container.innerHTML = '';
+            const renderFallbackImg = () => {
+                container.innerHTML = '';
+                const img = document.createElement('img');
+                img.src = `https://api.qrserver.com/v1/create-qr-code/?size=192x192&margin=8&data=${encodeURIComponent(inviteUrl)}`;
+                img.alt = 'QR Code';
+                img.width = 192;
+                img.height = 192;
+                img.className = 'rounded block mx-auto';
+                container.appendChild(img);
+            };
+
+            try {
+                if (typeof QRCode !== 'undefined') {
+                    new QRCode(container, {
+                        text: inviteUrl,
+                        width: 192,
+                        height: 192,
+                        colorDark: "#1c1008",
+                        colorLight: "#ffffff",
+                        correctLevel: QRCode.CorrectLevel.M
+                    });
+                    // Ensure generated canvas/img is properly centered and visible
+                    const generated = container.querySelector('canvas, img');
+                    if (generated) {
+                        generated.className = 'block mx-auto';
+                    } else {
+                        renderFallbackImg();
+                    }
+                } else {
+                    renderFallbackImg();
+                }
+            } catch (err) {
+                renderFallbackImg();
+            }
+
+            document.getElementById('inviteLinkInput').value = inviteUrl;
+            lobbyScreen.classList.add('hidden');
+            inviteModal.classList.remove('hidden');
+            gameScreen.classList.add('hidden');
+        }
+
+        async function createOnlineRoom() {
+            mode = 'online';
+            myRole = 'host';
+            roomId = generateRoomId();
+
+            state = {
+                board: createShuffledBoard(),
+                turn: 'host',
+                hostColor: null,
+                guestColor: null,
+                deadRed: [],
+                deadBlack: [],
+                lastMove: null,
+                winner: null,
+                status: 'waiting'
+            };
+
+            showQrInvite(roomId);
+
+            if (!isFirebaseReady) {
+                document.getElementById('waitingStatusText').textContent = '目前為預覽模式（未連線雲端），QR Code 已產生但需部署至支援 Firebase 的環境才可跨裝置對戰。';
+                showToast("已產生房間 QR Code（預覽模式）");
+                return;
+            }
+
+            document.getElementById('waitingStatusText').textContent = '等待對方掃碼加入...';
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'dark_chess_rooms', roomId);
+            await setDoc(roomRef, {
+                boardJson: JSON.stringify(state.board),
+                turn: state.turn,
+                hostColor: null,
+                guestColor: null,
+                deadRed: [],
+                deadBlack: [],
+                lastMove: null,
+                winner: null,
+                status: 'waiting',
+                hostUid: currentUser.uid,
+                guestUid: null
+            });
+
+            listenToRoom(roomId);
+        }
+
+        async function joinOnlineRoom(id) {
+            if (!isFirebaseReady) {
+                showToast("無法連線至房間伺服器。");
+                return;
+            }
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'dark_chess_rooms', id);
+            try {
+                const snap = await getDoc(roomRef);
+                if (!snap.exists()) {
+                    showToast("找不到該房間，可能已關閉！");
+                    return;
+                }
+                const data = snap.data();
+                roomId = id;
+                mode = 'online';
+
+                if (data.hostUid === currentUser.uid) {
+                    myRole = 'host';
+                } else {
+                    myRole = 'guest';
+                    if (!data.guestUid) {
+                        await updateDoc(roomRef, {
+                            guestUid: currentUser.uid,
+                            status: 'playing'
+                        });
+                    }
+                }
+
+                enterGameScreen();
+                listenToRoom(roomId);
+                showToast("已成功加入對戰房間！");
+            } catch (e) {
+                console.error(e);
+                showToast("加入房間失敗");
+            }
+        }
+
+        function listenToRoom(id) {
+            if (unsubscribeRoom) unsubscribeRoom();
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'dark_chess_rooms', id);
+            unsubscribeRoom = onSnapshot(roomRef, (snap) => {
+                if (!snap.exists()) return;
+                const d = snap.data();
+                state = {
+                    board: JSON.parse(d.boardJson),
+                    turn: d.turn,
+                    hostColor: d.hostColor,
+                    guestColor: d.guestColor,
+                    deadRed: d.deadRed || [],
+                    deadBlack: d.deadBlack || [],
+                    lastMove: d.lastMove || null,
+                    winner: d.winner || null,
+                    status: d.status || 'waiting'
+                };
+
+                if (state.status === 'playing' && !inviteModal.classList.contains('hidden')) {
+                    showToast("對手已掃碼加入，對局開始！");
+                    enterGameScreen();
+                } else if (!gameScreen.classList.contains('hidden')) {
+                    renderBoard();
+                }
+            }, (err) => {
+                console.error("Snapshot error:", err);
+            });
+        }
+
+        // ==========================================
+        // 8. Navigation & Event Bindings
+        // ==========================================
+        function enterGameScreen() {
+            lobbyScreen.classList.add('hidden');
+            inviteModal.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+            topActions.classList.remove('hidden');
+            topActions.classList.add('flex');
+
+            const roomInfo = document.getElementById('roomInfoText');
+            const qrBtn = document.getElementById('showQrDuringGameBtn');
+            if (mode === 'online') {
+                roomInfo.textContent = `房號: ${roomId}`;
+                qrBtn.classList.remove('hidden');
+            } else {
+                roomInfo.textContent = '單人 AI 對戰';
+                qrBtn.classList.add('hidden');
+            }
+            renderBoard();
+        }
+
+        function startSinglePlayer() {
+            mode = 'single';
+            myRole = 'host';
+            roomId = null;
+            selectedIdx = null;
+            state = {
+                board: createShuffledBoard(),
+                turn: 'host',
+                hostColor: null,
+                guestColor: null,
+                deadRed: [],
+                deadBlack: [],
+                lastMove: null,
+                winner: null,
+                status: 'playing'
+            };
+            enterGameScreen();
+        }
+
+        function backToLobby() {
+            clearTimeout(aiTimer);
+            if (unsubscribeRoom) { unsubscribeRoom(); unsubscribeRoom = null; }
+            mode = 'lobby';
+            roomId = null;
+            selectedIdx = null;
+            lobbyScreen.classList.remove('hidden');
+            inviteModal.classList.add('hidden');
+            gameScreen.classList.add('hidden');
+            gameOverModal.classList.add('hidden');
+            topActions.classList.add('hidden');
+            topActions.classList.remove('flex');
+        }
+
+        async function restartGame() {
+            selectedIdx = null;
+            const newState = {
+                board: createShuffledBoard(),
+                turn: 'host',
+                hostColor: null,
+                guestColor: null,
+                deadRed: [],
+                deadBlack: [],
+                lastMove: null,
+                winner: null,
+                status: 'playing'
+            };
+            await commitState(newState);
+            showToast("已重新洗牌開局！");
+        }
+
+        // Bind UI events
+        document.getElementById('startSingleBtn').addEventListener('click', startSinglePlayer);
+        document.getElementById('createRoomBtn').addEventListener('click', createOnlineRoom);
+        document.getElementById('cancelInviteBtn').addEventListener('click', backToLobby);
+        document.getElementById('backToMenuBtn').addEventListener('click', backToLobby);
+        document.getElementById('backMenuFromOverBtn').addEventListener('click', backToLobby);
+        document.getElementById('restartGameBtn').addEventListener('click', restartGame);
+        document.getElementById('playAgainBtn').addEventListener('click', restartGame);
+        document.getElementById('showQrDuringGameBtn').addEventListener('click', () => {
+            if (roomId) showQrInvite(roomId);
+        });
+
+        document.getElementById('copyLinkBtn').addEventListener('click', () => {
+            const input = document.getElementById('inviteLinkInput');
+            input.select();
+            document.execCommand('copy');
+            showToast("邀請連結已複製！");
+        });
+
+        document.getElementById('soundToggleBtn').addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            document.getElementById('soundIcon').textContent = soundEnabled ? '🔊' : '🔇';
+        });
+
+        document.getElementById('rulesBtn').addEventListener('click', () => rulesModal.classList.remove('hidden'));
+        document.getElementById('showRulesLobbyBtn').addEventListener('click', () => rulesModal.classList.remove('hidden'));
+        document.getElementById('closeRulesBtn').addEventListener('click', () => rulesModal.classList.add('hidden'));
+
+        // App Boot
+        window.addEventListener('DOMContentLoaded', async () => {
+            await initFirebase();
+            const params = new URLSearchParams(window.location.search);
+            const joinId = params.get('room');
+            if (joinId && isFirebaseReady) {
+                joinOnlineRoom(joinId);
+            }
+        });
+    </script>
+</body>
+</html>

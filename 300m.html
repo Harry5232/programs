@@ -89,7 +89,7 @@
 
             <!-- API 提示小字 -->
             <p class="text-[11px] text-slate-400 mt-4 text-center max-w-md">
-                ※ 提示：已套用 Google Maps Places API (New)。若出現錯誤，請確認瀏覽器定位權限以及 API Key 的網域限制設定。
+                ※ 提示：已透過 Cloudflare Workers 安全代理串接 Google Maps Places API (New)，保護您的金鑰不外洩。
             </p>
         </section>
 
@@ -305,35 +305,21 @@
 
         // ===== 2. 抓取半徑 300 公尺內餐廳，依星等排序取前 6 名 =====
         async function fetchNearbyRestaurants(lat, lng) {
-            const API_KEY = 'AIzaSyC2WYn9-wGiyzqh1sCxaVyKVAbNUzZchL8';
-            const url = 'https://places.googleapis.com/v1/places:searchNearby';
+            // 改由您的 Cloudflare Worker 安全代理代為呼叫，前端不再包含任何 API Key
+            const PROXY_URL = 'https://food-wheel-proxy.harry5232.workers.dev';
 
-            setStatus('loading', '正在從 Google 地圖搜尋半徑 300m 內餐廳...');
+            setStatus('loading', '正在透過安全伺服器搜尋半徑 300m 內餐廳...');
 
             try {
-                const response = await fetch(url, {
+                const response = await fetch(PROXY_URL, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-Goog-Api-Key': API_KEY,
-                        'X-Goog-FieldMask': 'places.displayName,places.rating,places.location'
-                    },
-                    body: JSON.stringify({
-                        includedTypes: ['restaurant'],
-                        maxResultCount: 15,
-                        locationRestriction: {
-                            circle: {
-                                center: { latitude: lat, longitude: lng },
-                                radius: 300.0
-                            }
-                        },
-                        languageCode: 'zh-TW'
-                    })
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ lat, lng })
                 });
 
                 if (!response.ok) {
                     const errData = await response.json().catch(() => ({}));
-                    throw new Error(errData.error?.message || `HTTP 錯誤 ${response.status}`);
+                    throw new Error(errData.error?.message || errData.error || `HTTP 錯誤 ${response.status}`);
                 }
 
                 const data = await response.json();

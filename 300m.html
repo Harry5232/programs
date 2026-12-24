@@ -89,7 +89,7 @@
 
             <!-- API 提示小字 -->
             <p class="text-[11px] text-slate-400 mt-4 text-center max-w-md">
-                ※ 提示：目前使用瀏覽器真實定位搭配模擬餐廳資料。若要串接真實 Google Places API，請於程式碼中的 <code class="bg-slate-100 px-1 rounded">fetchNearbyRestaurants()</code> 填入您的 API Key。
+                ※ 提示：已套用 Google Maps Places API (New)。若出現錯誤，請確認瀏覽器定位權限以及 API Key 的網域限制設定。
             </p>
         </section>
 
@@ -175,91 +175,49 @@
     </div>
 
     <script>
-        /**
-         * 計算兩點經緯度之間的直線距離 (Haversine 公式，單位：公尺)
-         */
-        function calculateDistance(lat1, lon1, lat2, lon2) {
-            const R = 6371e3; // 地球半徑 (公尺)
-            const φ1 = lat1 * Math.PI / 180;
-            const φ2 = lat2 * Math.PI / 180;
-            const Δφ = (lat2 - lat1) * Math.PI / 180;
-            const Δλ = (lon2 - lon1) * Math.PI / 180;
+        // ===== 全域狀態與 DOM 元素 =====
+        const WHEEL_COLORS = [
+            '#f97316', '#ef4444', '#eab308', '#10b981',
+            '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6'
+        ];
 
-            const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
-                      Math.cos(φ1) * Math.cos(φ2) *
-                      Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
-            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        let options = [];
+        let userCoords = { lat: 25.0615, lng: 121.4883 }; // 預設座標 (新北市三重區)
+        let currentAngle = 0;
+        let isSpinning = false;
+        let soundEnabled = true;
+        let synth = null;
 
-            return Math.round(R * c);
-        }
+        const canvas = document.getElementById('wheel-canvas');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spin-btn');
+        const relocateBtn = document.getElementById('relocate-btn');
+        const wheelPointer = document.getElementById('wheel-pointer');
+        const statusDot = document.getElementById('status-dot');
+        const locationStatus = document.getElementById('location-status');
+        const optionsList = document.getElementById('options-list');
+        const optionCount = document.getElementById('option-count');
+        const addOptionForm = document.getElementById('add-option-form');
+        const newOptionName = document.getElementById('new-option-name');
+        const newOptionRating = document.getElementById('new-option-rating');
+        const sortBtn = document.getElementById('sort-btn');
+        const soundToggle = document.getElementById('sound-toggle');
+        const soundIcon = document.getElementById('sound-icon');
+        const soundText = document.getElementById('sound-text');
+        const resultModal = document.getElementById('result-modal');
+        const resultName = document.getElementById('result-name');
+        const resultRating = document.getElementById('result-rating');
+        const resultDistance = document.getElementById('result-distance');
+        const resultMapLink = document.getElementById('result-map-link');
+        const closeModalBtn = document.getElementById('close-modal-btn');
 
-        /**
-         * 2. 抓取半徑 300 公尺內餐廳，依星等排序取前 6 名
-         * (已整合真實 Google Maps Places API (New))
-         */
-        async function fetchNearbyRestaurants(lat, lng) {
-            const API_KEY = 'AIzaSyC2WYn9-wGiyzqh1sCxaVyKVAbNUzZchL8';
-            const url = 'https://places.googleapis.com/v1/places:searchNearby';
-
-            setStatus('loading', '正在從 Google 地圖搜尋半徑 300m 內餐廳...');
-
-            try {
-                const response = await fetch(url, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-Goog-Api-Key': API_KEY,
-                        // 指定只需要回傳名稱、星等與經緯度，節省費用與頻寬
-                        'X-Goog-FieldMask': 'places.displayName,places.rating,places.location'
-                    },
-                    body: JSON.stringify({
-                        includedTypes: ['restaurant'],
-                        maxResultCount: 15, // 多抓幾筆方便依照星等排序
-                        locationRestriction: {
-                            circle: {
-                                center: { latitude: lat, longitude: lng },
-                                radius: 300.0 // 半徑 300 公尺
-                            }
-                        },
-                        languageCode: 'zh-TW'
-                    })
-                });
-
-                if (!response.ok) {
-                    const errData = await response.json().catch(() => ({}));
-                    throw new Error(errData.error?.message || `HTTP 錯誤 ${response.status}`);
-                }
-
-                const data = await response.json();
-                if (!data.places || data.places.length === 0) {
-                    setStatus('warning', '附近 300m 找不到餐廳，請新增自訂選項');
-                    options = [];
-                    renderOptionsList();
-                    drawWheel();
-                    return;
-                }
-
-                // 依照星等由高到低排序並取前 6 名，同時計算實際距離
-                const topSix = data.places
-                    .filter(p => p.rating)
-                    .sort((a, b) => b.rating - a.rating)
-                    .slice(0, 6)
-                    .map(p => ({
-                        name: p.displayName?.text || '未命名餐廳',
-                        rating: p.rating,
-                        distance: p.location 
-                            ? calculateDistance(lat, lng, p.location.latitude, p.location.longitude) 
-                            : 0,
-                        isCustom: false
-                    }));
-
-                options = topSix;
-                setStatus('success', `已載入附近 300m 內星等最高的 ${options.length} 間餐廳`);
-                renderOptionsList();
-                drawWheel();
-            } catch (error) {
-                console.error('抓取餐廳失敗:', error);
-                setStatus('warning', `API 呼叫失敗: ${error.message}`);
+        // ===== 音效初始化與播放 =====
+        function initAudio() {
+            if (!synth && typeof Tone !== 'undefined') {
+                synth = new Tone.Synth({
+                    oscillator: { type: 'triangle' },
+                    envelope: { attack: 0.005, decay: 0.1, sustain: 0.1, release: 0.1 }
+                }).toDestination();
             }
         }
 
@@ -281,11 +239,35 @@
             } catch (e) {}
         }
 
-        /**
-         * 1. 獲取使用者地理位置
-         */
+        // ===== 計算兩點經緯度距離 (Haversine 公式，單位：公尺) =====
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371e3; // 地球半徑 (公尺)
+            const φ1 = lat1 * Math.PI / 180;
+            const φ2 = lat2 * Math.PI / 180;
+            const Δφ = (lat2 - lat1) * Math.PI / 180;
+            const Δλ = (lon2 - lon1) * Math.PI / 180;
+
+            const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+                      Math.cos(φ1) * Math.cos(φ2) *
+                      Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+            return Math.round(R * c);
+        }
+
+        // ===== 1. 獲取使用者地理位置 =====
         function getUserLocation() {
             setStatus('loading', '正在獲取您的位置...');
+
+            // 檢查是否為安全連線 (HTTPS 或 localhost)，非安全連線瀏覽器會阻擋定位
+            const isSecure = window.location.protocol === 'https:' ||
+                             window.location.hostname === 'localhost' ||
+                             window.location.hostname === '127.0.0.1';
+            if (!isSecure) {
+                setStatus('warning', '網站需使用 HTTPS 才能自動定位，已改用預設位置搜尋');
+                fetchNearbyRestaurants(userCoords.lat, userCoords.lng);
+                return;
+            }
 
             if (!navigator.geolocation) {
                 setStatus('warning', '瀏覽器不支援定位，使用預設位置搜尋');
@@ -302,16 +284,17 @@
                 },
                 (error) => {
                     console.warn('定位失敗:', error.message);
-                    setStatus('warning', '無法取得定位權限，已載入預設區域餐廳');
+                    let reason = '無法取得定位權限';
+                    if (error.code === error.TIMEOUT) reason = '定位逾時';
+                    else if (error.code === error.POSITION_UNAVAILABLE) reason = '無法偵測目前位置';
+                    setStatus('warning', `${reason}，已改用預設位置搜尋`);
                     fetchNearbyRestaurants(userCoords.lat, userCoords.lng);
                 },
-                { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+                { enableHighAccuracy: false, timeout: 6000, maximumAge: 30000 }
             );
         }
 
-        /**
-         * 更新上方定位狀態膠囊 UI
-         */
+        // ===== 更新上方定位狀態膠囊 UI =====
         function setStatus(type, text) {
             locationStatus.textContent = text;
             statusDot.className = 'w-2.5 h-2.5 rounded-full ';
@@ -320,44 +303,72 @@
             else statusDot.className += 'bg-orange-500';
         }
 
-        /**
-         * 2. 抓取半徑 300 公尺內餐廳，依星等排序取前 6 名
-         * (內建模擬資料引擎；若要串接真實 Google Maps Places API，可在此替換 fetch 邏輯)
-         */
+        // ===== 2. 抓取半徑 300 公尺內餐廳，依星等排序取前 6 名 =====
         async function fetchNearbyRestaurants(lat, lng) {
-            // 模擬 API 網路延遲感
-            await new Promise(resolve => setTimeout(resolve, 400));
+            const API_KEY = 'AIzaSyC2WYn9-wGiyzqh1sCxaVyKVAbNUzZchL8';
+            const url = 'https://places.googleapis.com/v1/places:searchNearby';
 
-            // 模擬半徑 300m 內的餐廳候選清單 (超過 6 家以測試排序篩選)
-            const mockPool = [
-                { name: '老張牛肉麵館', rating: 4.8, distance: 120 },
-                { name: '一味香滷肉飯', rating: 4.7, distance: 85 },
-                { name: '築間幸福鍋物', rating: 4.6, distance: 240 },
-                { name: '山嵐拉麵', rating: 4.9, distance: 290 },
-                { name: '阿婆古早味豆花', rating: 4.5, distance: 150 },
-                { name: '路易莎咖啡', rating: 4.2, distance: 60 },
-                { name: '巷口酥脆鹽酥雞', rating: 4.4, distance: 195 },
-                { name: '日日好食義大利麵', rating: 4.6, distance: 210 },
-                { name: '八方雲集', rating: 3.9, distance: 110 },
-                { name: '鮮自然手搖飲', rating: 4.3, distance: 140 },
-                { name: '小木屋鬆餅', rating: 4.5, distance: 265 }
-            ];
+            setStatus('loading', '正在從 Google 地圖搜尋半徑 300m 內餐廳...');
 
-            // 濾除超過 300 公尺 -> 依照星等由高到低排序 -> 取前 6 名
-            const topSix = mockPool
-                .filter(place => place.distance <= 300)
-                .sort((a, b) => b.rating - a.rating)
-                .slice(0, 6)
-                .map(place => ({ ...place, isCustom: false }));
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Goog-Api-Key': API_KEY,
+                        'X-Goog-FieldMask': 'places.displayName,places.rating,places.location'
+                    },
+                    body: JSON.stringify({
+                        includedTypes: ['restaurant'],
+                        maxResultCount: 15,
+                        locationRestriction: {
+                            circle: {
+                                center: { latitude: lat, longitude: lng },
+                                radius: 300.0
+                            }
+                        },
+                        languageCode: 'zh-TW'
+                    })
+                });
 
-            options = topSix;
-            renderOptionsList();
-            drawWheel();
+                if (!response.ok) {
+                    const errData = await response.json().catch(() => ({}));
+                    throw new Error(errData.error?.message || `HTTP 錯誤 ${response.status}`);
+                }
+
+                const data = await response.json();
+                if (!data.places || data.places.length === 0) {
+                    setStatus('warning', '附近 300m 找不到餐廳，請新增自訂選項');
+                    options = [];
+                    renderOptionsList();
+                    drawWheel();
+                    return;
+                }
+
+                const topSix = data.places
+                    .filter(p => p.rating)
+                    .sort((a, b) => b.rating - a.rating)
+                    .slice(0, 6)
+                    .map(p => ({
+                        name: p.displayName?.text || '未命名餐廳',
+                        rating: p.rating,
+                        distance: p.location
+                            ? calculateDistance(lat, lng, p.location.latitude, p.location.longitude)
+                            : 0,
+                        isCustom: false
+                    }));
+
+                options = topSix;
+                setStatus('success', `已載入附近 300m 內星等最高的 ${options.length} 間餐廳`);
+                renderOptionsList();
+                drawWheel();
+            } catch (error) {
+                console.error('抓取餐廳失敗:', error);
+                setStatus('warning', `API 呼叫失敗: ${error.message}`);
+            }
         }
 
-        /**
-         * 3. 響應式 Canvas 繪製轉盤
-         */
+        // ===== 3. 響應式 Canvas 繪製轉盤 =====
         function resizeCanvas() {
             const container = canvas.parentElement;
             const size = container.clientWidth;
@@ -397,7 +408,6 @@
                 const startAngle = currentAngle + i * arcSize;
                 const endAngle = startAngle + arcSize;
 
-                // 繪製扇形
                 ctx.beginPath();
                 ctx.moveTo(centerX, centerY);
                 ctx.arc(centerX, centerY, radius, startAngle, endAngle);
@@ -408,22 +418,17 @@
                 ctx.strokeStyle = '#ffffff';
                 ctx.stroke();
 
-                // 繪製文字與星等
                 ctx.save();
                 ctx.translate(centerX, centerY);
                 ctx.rotate(startAngle + arcSize / 2);
                 ctx.textAlign = 'right';
                 ctx.fillStyle = '#ffffff';
-                
-                // 動態字體大小避免溢出
+
                 const fontSize = Math.max(11, Math.min(15, size / 24));
                 ctx.font = `bold ${fontSize}px "Noto Sans TC", sans-serif`;
-                
-                // 文字陰影增加可讀性
                 ctx.shadowColor = 'rgba(0,0,0,0.35)';
                 ctx.shadowBlur = 3;
 
-                // 過長名稱截斷
                 const displayName = opt.name.length > 7 ? opt.name.slice(0, 7) + '…' : opt.name;
                 ctx.fillText(displayName, radius - 18, -4);
 
@@ -433,9 +438,7 @@
             });
         }
 
-        /**
-         * 4. 轉盤旋轉動畫邏輯
-         */
+        // ===== 4. 轉盤旋轉動畫邏輯 =====
         function spinWheel() {
             if (isSpinning || options.length === 0) return;
 
@@ -447,8 +450,8 @@
             isSpinning = true;
             spinBtn.disabled = true;
 
-            const spinDuration = 4500; // 4.5 秒
-            const extraSpins = 5 + Math.random() * 4; // 額外旋轉 5~9 圈
+            const spinDuration = 4500;
+            const extraSpins = 5 + Math.random() * 4;
             const targetAngle = currentAngle + extraSpins * 2 * Math.PI + Math.random() * 2 * Math.PI;
             const startAngle = currentAngle;
             const startTime = performance.now();
@@ -460,13 +463,11 @@
                 const elapsed = now - startTime;
                 const progress = Math.min(elapsed / spinDuration, 1);
                 
-                // Ease-out cubic 減速曲線
                 const easeOut = 1 - Math.pow(1 - progress, 3);
                 currentAngle = startAngle + (targetAngle - startAngle) * easeOut;
 
                 drawWheel();
 
-                // 計算目前指針 (位於頂部 -PI/2 處) 指向的扇形，用於觸發音效與指針抖動
                 const pointerAngle = (3 * Math.PI / 2 - currentAngle % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
                 const currentSectorIndex = Math.floor(pointerAngle / arcSize) % options.length;
 
@@ -474,7 +475,7 @@
                     lastSectorIndex = currentSectorIndex;
                     playTickSound();
                     wheelPointer.classList.remove('pointer-tick');
-                    void wheelPointer.offsetWidth; // 觸發重繪
+                    void wheelPointer.offsetWidth;
                     wheelPointer.classList.add('pointer-tick');
                 }
 
@@ -490,16 +491,13 @@
             requestAnimationFrame(animate);
         }
 
-        /**
-         * 5. 顯示中獎結果彈窗
-         */
+        // ===== 5. 顯示中獎結果彈窗 =====
         function showResult(winner) {
             playWinSound();
             resultName.textContent = winner.name;
             resultRating.textContent = `★ ${winner.rating.toFixed(1)}`;
             resultDistance.textContent = winner.isCustom ? '自訂選項' : `距離約 ${winner.distance}m`;
             
-            // 產生 Google Maps 搜尋連結
             const query = encodeURIComponent(`${winner.name}`);
             resultMapLink.href = `https://www.google.com/maps/search/?api=1&query=${query}`;
 
@@ -507,9 +505,7 @@
             resultModal.classList.add('flex');
         }
 
-        /**
-         * 6. 渲染右側選項清單
-         */
+        // ===== 6. 渲染右側選項清單 =====
         function renderOptionsList() {
             optionCount.textContent = options.length;
             optionsList.innerHTML = '';
@@ -551,9 +547,7 @@
             });
         }
 
-        /**
-         * 刪除單一選項
-         */
+        // ===== 刪除單一選項 =====
         window.removeOption = function(index) {
             if (isSpinning) return;
             options.splice(index, 1);
@@ -561,9 +555,7 @@
             drawWheel();
         };
 
-        /**
-         * 事件監聽綁定
-         */
+        // ===== 事件監聽綁定 =====
         spinBtn.addEventListener('click', spinWheel);
         relocateBtn.addEventListener('click', () => {
             if (isSpinning) return;
@@ -614,7 +606,7 @@
             }
         });
 
-        // 視窗載入與縮放處理
+        // ===== 視窗載入與縮放處理 =====
         window.addEventListener('resize', resizeCanvas);
         window.onload = function() {
             resizeCanvas();

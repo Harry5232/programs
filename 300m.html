@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>美食轉盤 - 附近 300 公尺精選餐廳</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Google Fonts: Noto Sans TC & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- 載入 Tone.js 用於產生清脆的轉盤音效 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 50%, #fef3c7 100%);
+            min-height: 100vh;
+        }
+        /* 轉盤指針彈跳動畫 */
+        @keyframes tick {
+            0%, 100% { transform: translateX(-50%) rotate(0deg); }
+            50% { transform: translateX(-50%) rotate(-12deg); }
+        }
+        .pointer-tick {
+            animation: tick 0.1s ease-in-out;
+        }
+        /* 結果彈窗動畫 */
+        @keyframes popIn {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .modal-pop {
+            animation: popIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+    </style>
+</head>
+<body class="text-slate-800 flex flex-col items-center p-4 sm:p-6 md:p-8">
+
+    <!-- 標題與定位狀態列 -->
+    <header class="w-full max-w-4xl text-center mb-6">
+        <div class="inline-flex items-center gap-2 bg-white/80 backdrop-blur-sm px-4 py-1.5 rounded-full shadow-sm border border-orange-200 text-sm font-medium text-orange-700 mb-3">
+            <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+            <span id="location-status">正在獲取您的位置...</span>
+        </div>
+        <h1 class="text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight">
+            🍽️ 附近 300m 美食轉盤
+        </h1>
+        <p class="text-slate-600 mt-1 text-sm sm:text-base">
+            自動抓取半徑 300 公尺內餐廳，依星等由高到低排序取前六名
+        </p>
+    </header>
+
+    <!-- 主要內容區：左側轉盤 + 右側控制面板 -->
+    <main class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        
+        <!-- 左側：轉盤區塊 -->
+        <section class="lg:col-span-7 bg-white/90 backdrop-blur-md rounded-3xl shadow-xl border border-orange-100 p-6 flex flex-col items-center relative">
+            
+            <!-- 轉盤容器 -->
+            <div class="relative w-full max-w-[360px] sm:max-w-[400px] aspect-square flex items-center justify-center my-2">
+                <!-- 頂部指針 (SVG) -->
+                <div id="wheel-pointer" class="absolute -top-3 left-1/2 -translate-x-1/2 z-20 drop-shadow-md origin-top transition-transform">
+                    <svg width="36" height="44" viewBox="0 0 36 44" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M18 44L3.5 14C1 9 4.5 2 11 2H25C31.5 2 35 9 32.5 14L18 44Z" fill="#EA580C" stroke="#FFFFFF" stroke-width="3"/>
+                        <circle cx="18" cy="12" r="4" fill="#FFFFFF"/>
+                    </svg>
+                </div>
+
+                <!-- 響應式 Canvas 轉盤 -->
+                <canvas id="wheel-canvas" class="w-full h-full rounded-full shadow-lg border-4 border-white"></canvas>
+
+                <!-- 中心按鈕 -->
+                <button id="spin-btn" class="absolute z-10 w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-br from-orange-500 to-red-500 text-white font-bold text-lg sm:text-xl shadow-lg border-4 border-white hover:from-orange-600 hover:to-red-600 active:scale-95 transition-all flex items-center justify-center cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
+                    開始轉!
+                </button>
+            </div>
+
+            <!-- 底部快速操作按鈕 -->
+            <div class="flex flex-wrap justify-center gap-3 mt-4 w-full">
+                <button id="relocate-btn" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-orange-100 hover:bg-orange-200 text-orange-800 font-medium text-sm transition cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                    重新定位並抓取餐廳
+                </button>
+                <button id="sound-toggle" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-sm transition cursor-pointer">
+                    <span id="sound-icon">🔊</span>
+                    <span id="sound-text">音效開啟</span>
+                </button>
+            </div>
+
+            <!-- API 提示小字 -->
+            <p class="text-[11px] text-slate-400 mt-4 text-center max-w-md">
+                ※ 提示：目前使用瀏覽器真實定位搭配模擬餐廳資料。若要串接真實 Google Places API，請於程式碼中的 <code class="bg-slate-100 px-1 rounded">fetchNearbyRestaurants()</code> 填入您的 API Key。
+            </p>
+        </section>
+
+        <!-- 右側：新增選項與餐廳清單 -->
+        <section class="lg:col-span-5 bg-white/90 backdrop-blur-md rounded-3xl shadow-xl border border-orange-100 p-6 flex flex-col gap-5">
+            
+            <!-- 新增自訂選項表單 -->
+            <div>
+                <h2 class="text-lg font-bold text-slate-800 mb-3 flex items-center gap-2">
+                    <span>➕</span> 新增自訂美食選項
+                </h2>
+                <form id="add-option-form" class="flex flex-col sm:flex-row gap-2">
+                    <input 
+                        type="text" 
+                        id="new-option-name" 
+                        placeholder="輸入餐廳或想吃的食物..." 
+                        class="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-orange-400 text-sm bg-white"
+                        required
+                    >
+                    <input 
+                        type="number" 
+                        id="new-option-rating" 
+                        placeholder="星等" 
+                        min="1" max="5" step="0.1" value="4.5"
+                        class="w-full sm:w-20 px-3 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-orange-400 text-sm bg-white text-center"
+                        title="自訂評分 (1.0 - 5.0)"
+                    >
+                    <button 
+                        type="submit" 
+                        class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm transition cursor-pointer shrink-0"
+                    >
+                        新增
+                    </button>
+                </form>
+            </div>
+
+            <hr class="border-orange-100">
+
+            <!-- 轉盤目前的選項清單 -->
+            <div class="flex flex-col gap-2">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                        <span>🏆</span> 轉盤選項 (<span id="option-count">0</span>)
+                    </h2>
+                    <button id="sort-btn" class="text-xs font-medium text-orange-600 hover:text-orange-700 hover:underline cursor-pointer">
+                        依星等重新排序
+                    </button>
+                </div>
+                <p class="text-xs text-slate-500 mb-1">
+                    預設顯示半徑 300m 內評分最高的 6 間餐廳，可自由刪除或新增。
+                </p>
+
+                <!-- 列表容器 -->
+                <ul id="options-list" class="flex flex-col gap-2 max-h-[340px] overflow-y-auto pr-1">
+                    <!-- 動態生成 -->
+                </ul>
+            </div>
+        </section>
+    </main>
+
+    <!-- 結果顯示彈窗 (取代 alert) -->
+    <div id="result-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="modal-pop bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 text-center border border-orange-100">
+            <div class="w-16 h-16 mx-auto bg-orange-100 text-orange-500 rounded-full flex items-center justify-center text-3xl mb-4">
+                🎉
+            </div>
+            <p class="text-sm font-medium text-orange-600 mb-1">今天決定吃這家！</p>
+            <h3 id="result-name" class="text-2xl font-bold text-slate-900 mb-2">餐廳名稱</h3>
+            <div class="flex items-center justify-center gap-3 text-sm text-slate-600 mb-6">
+                <span id="result-rating" class="flex items-center gap-1 font-semibold text-amber-500">★ 4.8</span>
+                <span>•</span>
+                <span id="result-distance">距離 120m</span>
+            </div>
+            <div class="flex gap-3">
+                <a id="result-map-link" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition flex items-center justify-center gap-1">
+                    開啟地圖導航
+                </a>
+                <button id="close-modal-btn" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-sm transition cursor-pointer">
+                    關閉
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 計算兩點經緯度之間的直線距離 (Haversine 公式，單位：公尺)
+         */
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371e3; // 地球半徑 (公尺)
+            const φ1 = lat1 * Math.PI / 180;
+            const φ2 = lat2 * Math.PI / 180;
+            const Δφ = (lat2 - lat1) * Math.PI / 180;
+            const Δλ = (lon2 - lon1) * Math.PI / 180;
+
+            const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+                      Math.cos(φ1) * Math.cos(φ2) *
+                      Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+            return Math.round(R * c);
+        }
+
+        /**
+         * 2. 抓取半徑 300 公尺內餐廳，依星等排序取前 6 名
+         * (已整合真實 Google Maps Places API (New))
+         */
+        async function fetchNearbyRestaurants(lat, lng) {
+            const API_KEY = 'AIzaSyC2WYn9-wGiyzqh1sCxaVyKVAbNUzZchL8';
+            const url = 'https://places.googleapis.com/v1/places:searchNearby';
+
+            setStatus('loading', '正在從 Google 地圖搜尋半徑 300m 內餐廳...');
+
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Goog-Api-Key': API_KEY,
+                        // 指定只需要回傳名稱、星等與經緯度，節省費用與頻寬
+                        'X-Goog-FieldMask': 'places.displayName,places.rating,places.location'
+                    },
+                    body: JSON.stringify({
+                        includedTypes: ['restaurant'],
+                        maxResultCount: 15, // 多抓幾筆方便依照星等排序
+                        locationRestriction: {
+                            circle: {
+                                center: { latitude: lat, longitude: lng },
+                                radius: 300.0 // 半徑 300 公尺
+                            }
+                        },
+                        languageCode: 'zh-TW'
+                    })
+                });
+
+                if (!response.ok) {
+                    const errData = await response.json().catch(() => ({}));
+                    throw new Error(errData.error?.message || `HTTP 錯誤 ${response.status}`);
+                }
+
+                const data = await response.json();
+                if (!data.places || data.places.length === 0) {
+                    setStatus('warning', '附近 300m 找不到餐廳，請新增自訂選項');
+                    options = [];
+                    renderOptionsList();
+                    drawWheel();
+                    return;
+                }
+
+                // 依照星等由高到低排序並取前 6 名，同時計算實際距離
+                const topSix = data.places
+                    .filter(p => p.rating)
+                    .sort((a, b) => b.rating - a.rating)
+                    .slice(0, 6)
+                    .map(p => ({
+                        name: p.displayName?.text || '未命名餐廳',
+                        rating: p.rating,
+                        distance: p.location 
+                            ? calculateDistance(lat, lng, p.location.latitude, p.location.longitude) 
+                            : 0,
+                        isCustom: false
+                    }));
+
+                options = topSix;
+                setStatus('success', `已載入附近 300m 內星等最高的 ${options.length} 間餐廳`);
+                renderOptionsList();
+                drawWheel();
+            } catch (error) {
+                console.error('抓取餐廳失敗:', error);
+                setStatus('warning', `API 呼叫失敗: ${error.message}`);
+            }
+        }
+
+        function playTickSound() {
+            if (!soundEnabled || !synth) return;
+            try {
+                synth.triggerAttackRelease('C6', '32n');
+            } catch (e) { /* 忽略瀏覽器音訊策略限制 */ }
+        }
+
+        function playWinSound() {
+            if (!soundEnabled || !synth) return;
+            try {
+                const now = Tone.now();
+                synth.triggerAttackRelease('C5', '8n', now);
+                synth.triggerAttackRelease('E5', '8n', now + 0.12);
+                synth.triggerAttackRelease('G5', '8n', now + 0.24);
+                synth.triggerAttackRelease('C6', '4n', now + 0.36);
+            } catch (e) {}
+        }
+
+        /**
+         * 1. 獲取使用者地理位置
+         */
+        function getUserLocation() {
+            setStatus('loading', '正在獲取您的位置...');
+
+            if (!navigator.geolocation) {
+                setStatus('warning', '瀏覽器不支援定位，使用預設位置搜尋');
+                fetchNearbyRestaurants(userCoords.lat, userCoords.lng);
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    userCoords.lat = position.coords.latitude;
+                    userCoords.lng = position.coords.longitude;
+                    setStatus('success', `已定位 (${userCoords.lat.toFixed(4)}, ${userCoords.lng.toFixed(4)}) • 半徑 300m`);
+                    fetchNearbyRestaurants(userCoords.lat, userCoords.lng);
+                },
+                (error) => {
+                    console.warn('定位失敗:', error.message);
+                    setStatus('warning', '無法取得定位權限，已載入預設區域餐廳');
+                    fetchNearbyRestaurants(userCoords.lat, userCoords.lng);
+                },
+                { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+            );
+        }
+
+        /**
+         * 更新上方定位狀態膠囊 UI
+         */
+        function setStatus(type, text) {
+            locationStatus.textContent = text;
+            statusDot.className = 'w-2.5 h-2.5 rounded-full ';
+            if (type === 'loading') statusDot.className += 'bg-amber-400 animate-pulse';
+            else if (type === 'success') statusDot.className += 'bg-emerald-500';
+            else statusDot.className += 'bg-orange-500';
+        }
+
+        /**
+         * 2. 抓取半徑 300 公尺內餐廳，依星等排序取前 6 名
+         * (內建模擬資料引擎；若要串接真實 Google Maps Places API，可在此替換 fetch 邏輯)
+         */
+        async function fetchNearbyRestaurants(lat, lng) {
+            // 模擬 API 網路延遲感
+            await new Promise(resolve => setTimeout(resolve, 400));
+
+            // 模擬半徑 300m 內的餐廳候選清單 (超過 6 家以測試排序篩選)
+            const mockPool = [
+                { name: '老張牛肉麵館', rating: 4.8, distance: 120 },
+                { name: '一味香滷肉飯', rating: 4.7, distance: 85 },
+                { name: '築間幸福鍋物', rating: 4.6, distance: 240 },
+                { name: '山嵐拉麵', rating: 4.9, distance: 290 },
+                { name: '阿婆古早味豆花', rating: 4.5, distance: 150 },
+                { name: '路易莎咖啡', rating: 4.2, distance: 60 },
+                { name: '巷口酥脆鹽酥雞', rating: 4.4, distance: 195 },
+                { name: '日日好食義大利麵', rating: 4.6, distance: 210 },
+                { name: '八方雲集', rating: 3.9, distance: 110 },
+                { name: '鮮自然手搖飲', rating: 4.3, distance: 140 },
+                { name: '小木屋鬆餅', rating: 4.5, distance: 265 }
+            ];
+
+            // 濾除超過 300 公尺 -> 依照星等由高到低排序 -> 取前 6 名
+            const topSix = mockPool
+                .filter(place => place.distance <= 300)
+                .sort((a, b) => b.rating - a.rating)
+                .slice(0, 6)
+                .map(place => ({ ...place, isCustom: false }));
+
+            options = topSix;
+            renderOptionsList();
+            drawWheel();
+        }
+
+        /**
+         * 3. 響應式 Canvas 繪製轉盤
+         */
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            const size = container.clientWidth;
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = size * dpr;
+            canvas.height = size * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            drawWheel();
+        }
+
+        function drawWheel() {
+            const size = canvas.clientWidth;
+            if (size === 0) return;
+
+            const centerX = size / 2;
+            const centerY = size / 2;
+            const radius = size / 2 - 4;
+
+            ctx.clearRect(0, 0, size, size);
+
+            if (options.length === 0) {
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+                ctx.fillStyle = '#f1f5f9';
+                ctx.fill();
+                ctx.fillStyle = '#64748b';
+                ctx.font = 'bold 16px "Noto Sans TC", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('請新增至少一個選項', centerX, centerY);
+                return;
+            }
+
+            const arcSize = (2 * Math.PI) / options.length;
+
+            options.forEach((opt, i) => {
+                const startAngle = currentAngle + i * arcSize;
+                const endAngle = startAngle + arcSize;
+
+                // 繪製扇形
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+                ctx.closePath();
+                ctx.fillStyle = WHEEL_COLORS[i % WHEEL_COLORS.length];
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+
+                // 繪製文字與星等
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(startAngle + arcSize / 2);
+                ctx.textAlign = 'right';
+                ctx.fillStyle = '#ffffff';
+                
+                // 動態字體大小避免溢出
+                const fontSize = Math.max(11, Math.min(15, size / 24));
+                ctx.font = `bold ${fontSize}px "Noto Sans TC", sans-serif`;
+                
+                // 文字陰影增加可讀性
+                ctx.shadowColor = 'rgba(0,0,0,0.35)';
+                ctx.shadowBlur = 3;
+
+                // 過長名稱截斷
+                const displayName = opt.name.length > 7 ? opt.name.slice(0, 7) + '…' : opt.name;
+                ctx.fillText(displayName, radius - 18, -4);
+
+                ctx.font = `600 ${fontSize - 2}px "Inter", sans-serif`;
+                ctx.fillText(`★ ${opt.rating.toFixed(1)}`, radius - 18, fontSize - 2);
+                ctx.restore();
+            });
+        }
+
+        /**
+         * 4. 轉盤旋轉動畫邏輯
+         */
+        function spinWheel() {
+            if (isSpinning || options.length === 0) return;
+
+            initAudio();
+            if (typeof Tone !== 'undefined' && Tone.context.state === 'suspended') {
+                Tone.context.resume();
+            }
+
+            isSpinning = true;
+            spinBtn.disabled = true;
+
+            const spinDuration = 4500; // 4.5 秒
+            const extraSpins = 5 + Math.random() * 4; // 額外旋轉 5~9 圈
+            const targetAngle = currentAngle + extraSpins * 2 * Math.PI + Math.random() * 2 * Math.PI;
+            const startAngle = currentAngle;
+            const startTime = performance.now();
+            
+            const arcSize = (2 * Math.PI) / options.length;
+            let lastSectorIndex = -1;
+
+            function animate(now) {
+                const elapsed = now - startTime;
+                const progress = Math.min(elapsed / spinDuration, 1);
+                
+                // Ease-out cubic 減速曲線
+                const easeOut = 1 - Math.pow(1 - progress, 3);
+                currentAngle = startAngle + (targetAngle - startAngle) * easeOut;
+
+                drawWheel();
+
+                // 計算目前指針 (位於頂部 -PI/2 處) 指向的扇形，用於觸發音效與指針抖動
+                const pointerAngle = (3 * Math.PI / 2 - currentAngle % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+                const currentSectorIndex = Math.floor(pointerAngle / arcSize) % options.length;
+
+                if (currentSectorIndex !== lastSectorIndex) {
+                    lastSectorIndex = currentSectorIndex;
+                    playTickSound();
+                    wheelPointer.classList.remove('pointer-tick');
+                    void wheelPointer.offsetWidth; // 觸發重繪
+                    wheelPointer.classList.add('pointer-tick');
+                }
+
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    isSpinning = false;
+                    spinBtn.disabled = false;
+                    showResult(options[currentSectorIndex]);
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        /**
+         * 5. 顯示中獎結果彈窗
+         */
+        function showResult(winner) {
+            playWinSound();
+            resultName.textContent = winner.name;
+            resultRating.textContent = `★ ${winner.rating.toFixed(1)}`;
+            resultDistance.textContent = winner.isCustom ? '自訂選項' : `距離約 ${winner.distance}m`;
+            
+            // 產生 Google Maps 搜尋連結
+            const query = encodeURIComponent(`${winner.name}`);
+            resultMapLink.href = `https://www.google.com/maps/search/?api=1&query=${query}`;
+
+            resultModal.classList.remove('hidden');
+            resultModal.classList.add('flex');
+        }
+
+        /**
+         * 6. 渲染右側選項清單
+         */
+        function renderOptionsList() {
+            optionCount.textContent = options.length;
+            optionsList.innerHTML = '';
+
+            if (options.length === 0) {
+                optionsList.innerHTML = `<li class="text-center text-slate-400 text-sm py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">目前沒有任何選項，請新增或重新定位</li>`;
+                return;
+            }
+
+            options.forEach((opt, index) => {
+                const li = document.createElement('li');
+                li.className = 'flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 hover:bg-orange-50/70 border border-slate-100 transition group';
+                
+                const colorDot = `<span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${WHEEL_COLORS[index % WHEEL_COLORS.length]}"></span>`;
+                const distBadge = opt.isCustom 
+                    ? `<span class="text-[11px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 font-medium">自訂</span>`
+                    : `<span class="text-[11px] text-slate-500">${opt.distance}m</span>`;
+
+                li.innerHTML = `
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        ${colorDot}
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold text-slate-800 truncate">${opt.name}</p>
+                            <div class="flex items-center gap-2 mt-0.5">
+                                <span class="text-xs font-bold text-amber-500">★ ${opt.rating.toFixed(1)}</span>
+                                ${distBadge}
+                            </div>
+                        </div>
+                    </div>
+                    <button 
+                        onclick="removeOption(${index})" 
+                        class="text-slate-400 hover:text-red-500 p-1.5 rounded-lg hover:bg-red-50 transition cursor-pointer shrink-0"
+                        title="刪除此選項"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    </button>
+                `;
+                optionsList.appendChild(li);
+            });
+        }
+
+        /**
+         * 刪除單一選項
+         */
+        window.removeOption = function(index) {
+            if (isSpinning) return;
+            options.splice(index, 1);
+            renderOptionsList();
+            drawWheel();
+        };
+
+        /**
+         * 事件監聽綁定
+         */
+        spinBtn.addEventListener('click', spinWheel);
+        relocateBtn.addEventListener('click', () => {
+            if (isSpinning) return;
+            getUserLocation();
+        });
+
+        addOptionForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (isSpinning) return;
+            const name = newOptionName.value.trim();
+            const rating = Math.min(5, Math.max(1, parseFloat(newOptionRating.value) || 4.0));
+            if (!name) return;
+
+            options.push({
+                name,
+                rating,
+                distance: 0,
+                isCustom: true
+            });
+
+            newOptionName.value = '';
+            renderOptionsList();
+            drawWheel();
+        });
+
+        sortBtn.addEventListener('click', () => {
+            if (isSpinning) return;
+            options.sort((a, b) => b.rating - a.rating);
+            renderOptionsList();
+            drawWheel();
+        });
+
+        soundToggle.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            soundIcon.textContent = soundEnabled ? '🔊' : '🔇';
+            soundText.textContent = soundEnabled ? '音效開啟' : '音效靜音';
+        });
+
+        closeModalBtn.addEventListener('click', () => {
+            resultModal.classList.add('hidden');
+            resultModal.classList.remove('flex');
+        });
+
+        resultModal.addEventListener('click', (e) => {
+            if (e.target === resultModal) {
+                resultModal.classList.add('hidden');
+                resultModal.classList.remove('flex');
+            }
+        });
+
+        // 視窗載入與縮放處理
+        window.addEventListener('resize', resizeCanvas);
+        window.onload = function() {
+            resizeCanvas();
+            getUserLocation();
+        };
+    </script>
+</body>
+</html>

@@ -323,6 +323,9 @@
         // 儲存分類後的資料供切換標籤使用
         let currentCategories = null;
         let activeCategoryTab = 'all';
+        // 儲存從 Worker 抓取的 5 公里完整資料，供前端切換小半徑時直接過濾使用
+        let cachedFullData = null;
+        let cachedCenterCoords = null;
 
         // DOM 元素
         const radiusSelect = document.getElementById('radiusSelect');
@@ -342,7 +345,7 @@
         const mapBannerText = document.getElementById('mapBannerText');
 
         /**
-         * 初始化 Leaflet 地圖 (使用 Google Maps 道路圖磚)
+         * 初始化 Leaflet 地圖與 Google Maps 底圖圖磚
          */
         function initMap() {
             map = L.map('map', {
@@ -352,21 +355,111 @@
             });
 
             L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
-                attribution: '&copy; Google Maps',
-                maxZoom: 20
+                maxZoom: 20,
+                attribution: 'Google Maps'
             }).addTo(map);
 
             poiLayerGroup = L.layerGroup().addTo(map);
+            updateMapCenterAndCircles();
 
-            // 點擊地圖可切換探索點
+            // 點擊地圖任意位置切換探索點
             map.on('click', (e) => {
                 currentCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
                 updateMapCenterAndCircles();
                 fetchAndRender();
             });
+        }
 
-            updateMapCenterAndCircles();
-            initRadarChart([0, 0, 0, 0, 0, 0]);
+        /**
+         * 呼叫 Cloudflare Worker (固定抓取 5 公里) 並更新地圖與卡片
+         */
+        async function fetchAndRender() {
+            const FETCH_RADIUS = 5000;
+            const displayRadius = Number(radiusSelect.value);
+            showLoading(`正在取得 5 公里基礎資料（目前顯示 ${(displayRadius / 1000).toFixed(1)} 公里）...`);
+            analyzeBtn.disabled = true;
+
+            try {
+                const url = new URL(WORKER_URL);
+                url.searchParams.append('lat', currentCoords.lat);
+                url.searchParams.append('lng', currentCoords.lng);
+                url.searchParams.append('radius', FETCH_RADIUS);
+
+                const response = await fetch(url.toString(), {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json, text/plain, */*' }
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Worker 回應錯誤 (HTTP ${response.status})`);
+                }
+
+                const contentType = response.headers.get('content-type') || '';
+                const data = contentType.includes('application/json')
+                    ? await response.json()
+                    : JSON.parse(await response.text());
+
+                // 快取 5 公里完整資料於前端記憶體
+                cachedFullData = data;
+                cachedCenterCoords = { ...currentCoords };
+
+                workerStatusText.textContent = 'Worker 已連線';
+                workerStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-500 ml-0.5';
+
+                rawJsonDisplay.textContent = JSON.stringify(data, null, 2);
+                // 重新定位後自動切回「全部機能」，避免停留在剛好沒有資料的單一分類
+                activeCategoryTab = 'all';
+                applyRadiusFilterAndRender();
+                if (data._errors && Object.keys(data._errors).length > 0) {
+                    const firstErrKey = Object.keys(data._errors)[0];
+                    showStatus(`Google API 回傳錯誤（${firstErrKey}）：${data._errors[firstErrKey]}`, 'error');
+                }
+                mapBannerText.textContent = 'Cloudflare Worker 即時資料 (已快取 5km 範圍，切換半徑不耗配額)';
+            } catch (err) {
+                workerStatusText.textContent = '連線異常';
+                workerStatusDot.className = 'w-2 h-2 rounded-full bg-red-500 ml-0.5';
+                showStatus(`${err.message}（請確認 Worker 狀態與 CORS 設定）`, 'error');
+            } finally {
+                hideLoading();
+                analyzeBtn.disabled = false;
+            }
+        }
+
+        /**
+         * 依據目前下拉選單的半徑，直接從 5 公里快取資料中過濾並重繪畫面
+         */
+        function applyRadiusFilterAndRender() {
+            if (!cachedFullData) return;
+            const maxRadius = Number(radiusSelect.value);
+            const categoryKeys = ['transit', 'medical', 'shopping', 'food', 'school', 'park'];
+            const filteredData = { ...cachedFullData, radius: maxRadius };
+            delete filteredData.score; // 由前端依過濾後的數量重新計算綜合評分
+
+            categoryKeys.forEach(key => {
+                if (Array.isArray(cachedFullData[key])) {
+                    filteredData[key] = cachedFullData[key].filter(item => {
+                        const lat = item.lat ?? item.latitude ?? item.geometry?.location?.lat ?? item.location?.latitude;
+                        const lng = item.lng ?? item.lon ?? item.longitude ?? item.geometry?.location?.lng ?? item.location?.longitude;
+                        if (typeof lat !== 'number' || typeof lng !== 'number') return false;
+                        return calculateDistanceMeters(currentCoords.lat, currentCoords.lng, lat, lng) <= maxRadius;
+                    });
+                }
+            });
+
+            renderDataOnMapAndUI(filteredData);
+        }
+
+        /**
+         * 載入預設範例資料（未連線前預覽使用）
+         */
+        function loadSampleData() {
+            cachedFullData = SAMPLE_DATA;
+            cachedCenterCoords = { ...currentCoords };
+            workerStatusText.textContent = '範例預覽模式';
+            workerStatusDot.className = 'w-2 h-2 rounded-full bg-amber-500 ml-0.5';
+            mapBannerText.textContent = '範例資料預覽中 (點擊地圖或「定位並探索」連線 Worker)';
+            rawJsonDisplay.textContent = JSON.stringify(SAMPLE_DATA, null, 2);
+            applyRadiusFilterAndRender();
         }
 
         /**
@@ -497,67 +590,6 @@
                     { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
                 );
             });
-        }
-
-        /**
-         * 呼叫 Cloudflare Worker 並更新地圖與卡片
-         */
-        async function fetchAndRender() {
-            const radius = Number(radiusSelect.value);
-            showLoading(`正在分析半徑 ${(radius / 1000).toFixed(1)} 公里內資料...`);
-            analyzeBtn.disabled = true;
-
-            try {
-                const url = new URL(WORKER_URL);
-                url.searchParams.append('lat', currentCoords.lat);
-                url.searchParams.append('lng', currentCoords.lng);
-                url.searchParams.append('radius', radius);
-
-                const response = await fetch(url.toString(), {
-                    method: 'GET',
-                    headers: { 'Accept': 'application/json, text/plain, */*' }
-                });
-
-                if (!response.ok) {
-                    throw new Error(`Worker 回應錯誤 (HTTP ${response.status})`);
-                }
-
-                const contentType = response.headers.get('content-type') || '';
-                const data = contentType.includes('application/json')
-                    ? await response.json()
-                    : JSON.parse(await response.text());
-
-                workerStatusText.textContent = 'Worker 已連線';
-                workerStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-500 ml-0.5';
-
-                rawJsonDisplay.textContent = JSON.stringify(data, null, 2);
-                // 重新定位後自動切回「全部機能」，避免停留在剛好沒有資料的單一分類
-                activeCategoryTab = 'all';
-                renderDataOnMapAndUI(data);
-                if (data._errors && Object.keys(data._errors).length > 0) {
-                    const firstErrKey = Object.keys(data._errors)[0];
-                    showStatus(`Google API 回傳錯誤（${firstErrKey}）：${data._errors[firstErrKey]}`, 'error');
-                }
-                mapBannerText.textContent = 'Cloudflare Worker 即時資料模式 (點擊地圖可切換探索點)';
-            } catch (err) {
-                workerStatusText.textContent = '連線異常';
-                workerStatusDot.className = 'w-2 h-2 rounded-full bg-red-500 ml-0.5';
-                showStatus(`${err.message}（請確認 Worker 狀態與 CORS 設定）`, 'error');
-            } finally {
-                hideLoading();
-                analyzeBtn.disabled = false;
-            }
-        }
-
-        /**
-         * 載入預設範例資料（未連線前預覽使用）
-         */
-        function loadSampleData() {
-            workerStatusText.textContent = '範例預覽模式';
-            workerStatusDot.className = 'w-2 h-2 rounded-full bg-amber-500 ml-0.5';
-            mapBannerText.textContent = '範例資料預覽中 (點擊地圖或「定位並探索」連線 Worker)';
-            rawJsonDisplay.textContent = JSON.stringify(SAMPLE_DATA, null, 2);
-            renderDataOnMapAndUI(SAMPLE_DATA);
         }
 
         /**
@@ -847,7 +879,12 @@
 
         radiusSelect.addEventListener('change', () => {
             updateMapCenterAndCircles();
-            fetchAndRender();
+            if (cachedFullData) {
+                // 直接使用已快取的 5 公里資料在前端過濾，不重複呼叫 Worker API
+                applyRadiusFilterAndRender();
+            } else {
+                fetchAndRender();
+            }
         });
 
         window.addEventListener('DOMContentLoaded', () => {

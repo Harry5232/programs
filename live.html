@@ -534,6 +534,10 @@
                 // 重新定位後自動切回「全部機能」，避免停留在剛好沒有資料的單一分類
                 activeCategoryTab = 'all';
                 renderDataOnMapAndUI(data);
+                if (data._errors && Object.keys(data._errors).length > 0) {
+                    const firstErrKey = Object.keys(data._errors)[0];
+                    showStatus(`Google API 回傳錯誤（${firstErrKey}）：${data._errors[firstErrKey]}`, 'error');
+                }
                 mapBannerText.textContent = 'Cloudflare Worker 即時資料模式 (點擊地圖可切換探索點)';
             } catch (err) {
                 workerStatusText.textContent = '連線異常';

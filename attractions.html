@@ -473,11 +473,12 @@
             setLoading(false);
         }
 
-        // --- 呼叫 Cloudflare Worker ---
+        // --- 呼叫 Cloudflare Worker (改用 Promise.allSettled，單一分類失敗不影響整體顯示) ---
         async function fetchFromCloudflareWorker(center) {
             const baseUrl = state.workerUrl.replace(/\/+$/, '');
             const allResults = [];
             const seenIds = new Set();
+            const errors = [];
 
             const requests = Object.keys(CATEGORIES).map(async (catKey) => {
                 const primaryType = CATEGORIES[catKey].googleTypes[0];
@@ -513,9 +514,15 @@
                 }
             });
 
-            await Promise.all(requests);
+            const settled = await Promise.allSettled(requests);
+            settled.forEach(s => {
+                if (s.status === 'rejected') {
+                    errors.push(s.reason?.message || '未知錯誤');
+                }
+            });
+
             if (allResults.length === 0) {
-                throw new Error('回傳 0 筆資料');
+                throw new Error(errors[0] || '回傳 0 筆資料');
             }
             state.places = allResults.sort((a, b) => a.distance - b.distance);
         }

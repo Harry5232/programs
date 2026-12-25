@@ -784,10 +784,10 @@
                                 const dist = (typeof lat === 'number' && typeof lng === 'number')
                                     ? calculateDistanceMeters(currentCoords.lat, currentCoords.lng, lat, lng)
                                     : null;
-                                return { item, dist };
+                                return { item, dist, lat, lng };
                             })
                             .sort((a, b) => (a.dist ?? Infinity) - (b.dist ?? Infinity))
-                            .map(({ item, dist }) => {
+                            .map(({ item, dist, lat, lng }) => {
                                 const name = item.name || item.title || item.displayName?.text || '未命名地點';
                                 const addr = item.vicinity || item.formatted_address || item.address || '';
                                 const rating = item.rating ? `⭐ ${item.rating}` : '';
@@ -799,6 +799,7 @@
                                 const walkBadge = steps !== null
                                     ? `🚶 約 ${steps.toLocaleString()} 步`
                                     : '';
+                                const hasCoords = typeof lat === 'number' && typeof lng === 'number';
                                 return `
                                     <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 hover:border-slate-300 transition-colors flex flex-col justify-between">
                                         <div>
@@ -808,10 +809,19 @@
                                             </div>
                                             ${addr ? `<p class="text-xs text-slate-500 mt-1 line-clamp-1">${escapeHtml(addr)}</p>` : ''}
                                         </div>
-                                        ${walkBadge ? `
-                                            <div class="mt-2 pt-2 border-t border-slate-200/60 flex items-center justify-between text-xs">
-                                                <span class="font-semibold text-tealbrand-700 bg-tealbrand-50 px-2 py-0.5 rounded-full">${walkBadge}</span>
-                                                <span class="text-slate-400 font-medium">${distText}</span>
+                                        ${(walkBadge || hasCoords) ? `
+                                            <div class="mt-2 pt-2 border-t border-slate-200/60 flex items-center justify-between gap-2 text-xs">
+                                                <div class="flex items-center gap-1.5 min-w-0">
+                                                    ${walkBadge ? `<span class="font-semibold text-tealbrand-700 bg-tealbrand-50 px-2 py-0.5 rounded-full whitespace-nowrap">${walkBadge}</span>` : ''}
+                                                    ${distText ? `<span class="text-slate-400 font-medium whitespace-nowrap">${distText}</span>` : ''}
+                                                </div>
+                                                ${hasCoords ? `
+                                                    <button type="button"
+                                                        onclick="focusOnMap(${lat}, ${lng}, '${escapeHtml(name).replace(/'/g, "\\'")}', '${cat.label}', '${cat.color}')"
+                                                        class="flex-shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white hover:bg-tealbrand-50 text-tealbrand-700 border border-tealbrand-200 font-semibold transition-colors cursor-pointer">
+                                                        <span>📍 在地圖上顯示</span>
+                                                    </button>
+                                                ` : ''}
                                             </div>
                                         ` : ''}
                                     </div>
@@ -825,6 +835,19 @@
             if (!renderedAny) {
                 structuredResult.innerHTML = `<p class="text-sm text-slate-400 text-center py-6">此生活機能分類在目前半徑範圍內暫無搜尋到設施。<br><span class="text-xs text-slate-400/80 mt-1 inline-block">若總數為 0 筆，請展開下方「檢視 Worker 原始回傳資料」確認 API 狀態。</span></p>`;
             }
+        }
+
+        /**
+         * 將地圖移動並放大至指定設施，同時開啟 Popup 提示
+         */
+        function focusOnMap(lat, lng, name, label, color) {
+            if (!map) return;
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            map.flyTo([lat, lng], 17, { duration: 0.6 });
+            L.popup({ offset: [0, -6] })
+                .setLatLng([lat, lng])
+                .setContent(`<div class="text-xs font-sans"><strong>${escapeHtml(name)}</strong><br><span style="color:${color}">● ${escapeHtml(label)}</span></div>`)
+                .openOn(map);
         }
 
         function showLoading(text) {

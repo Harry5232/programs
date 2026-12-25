@@ -478,11 +478,24 @@
 
                 if (Array.isArray(data.results)) {
                     data.results.forEach(place => {
-                        if (!seenIds.has(place.id)) {
-                            seenIds.add(place.id);
-                            const dist = Math.round(calculateDistance(center.lat, center.lng, place.lat, place.lng));
+                        const placeId = place.id || place.place_id;
+                        const pLat = place.lat ?? place.geometry?.location?.lat;
+                        const pLng = place.lng ?? place.geometry?.location?.lng;
+
+                        if (placeId && !seenIds.has(placeId) && typeof pLat === 'number' && typeof pLng === 'number') {
+                            seenIds.add(placeId);
+                            const dist = Math.round(calculateDistance(center.lat, center.lng, pLat, pLng));
                             if (dist <= currentRadius) {
-                                allResults.push({ ...place, category: catKey, distance: dist });
+                                allResults.push({
+                                    id: placeId,
+                                    name: place.name,
+                                    lat: pLat,
+                                    lng: pLng,
+                                    rating: place.rating || null,
+                                    vicinity: place.vicinity || '',
+                                    category: catKey,
+                                    distance: dist
+                                });
                             }
                         }
                     });

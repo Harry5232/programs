@@ -531,6 +531,8 @@
                 workerStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-500 ml-0.5';
 
                 rawJsonDisplay.textContent = JSON.stringify(data, null, 2);
+                // 重新定位後自動切回「全部機能」，避免停留在剛好沒有資料的單一分類
+                activeCategoryTab = 'all';
                 renderDataOnMapAndUI(data);
                 mapBannerText.textContent = 'Cloudflare Worker 即時資料模式 (點擊地圖可切換探索點)';
             } catch (err) {
@@ -786,7 +788,7 @@
             });
 
             if (!renderedAny) {
-                structuredResult.innerHTML = `<p class="text-sm text-slate-400 text-center py-6">此生活機能分類在目前半徑範圍內暫無搜尋到設施。</p>`;
+                structuredResult.innerHTML = `<p class="text-sm text-slate-400 text-center py-6">此生活機能分類在目前半徑範圍內暫無搜尋到設施。<br><span class="text-xs text-slate-400/80 mt-1 inline-block">若總數為 0 筆，請展開下方「檢視 Worker 原始回傳資料」確認 API 狀態。</span></p>`;
             }
         }
 

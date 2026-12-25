@@ -317,6 +317,7 @@
         let circleLayers = [];
         let labelLayers = [];
         let poiLayerGroup = null;
+        let poiMarkers = [];
         let radarChartInstance = null;
 
         // 儲存分類後的資料供切換標籤使用
@@ -361,11 +362,40 @@
             poiLayerGroup = L.layerGroup().addTo(map);
             updateMapCenterAndCircles();
 
+            // 當使用者縮放地圖時，動態調整地點圓圈大小，避免放大後圓圈顯得太小
+            map.on('zoomend', updatePoiMarkerSizes);
+
             // 點擊地圖任意位置切換探索點
             map.on('click', (e) => {
                 currentCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
                 updateMapCenterAndCircles();
                 fetchAndRender();
+            });
+        }
+
+        /**
+         * 依目前地圖縮放層級 (zoom) 計算合適的圓點半徑
+         */
+        function getPoiRadiusByZoom(zoom) {
+            if (zoom >= 18) return 14;
+            if (zoom === 17) return 12;
+            if (zoom === 16) return 10;
+            if (zoom === 15) return 8.5;
+            if (zoom <= 12) return 5.5;
+            return 7;
+        }
+
+        /**
+         * 批次更新地圖上所有地點圓圈的半徑與邊框粗細
+         */
+        function updatePoiMarkerSizes() {
+            if (!map || poiMarkers.length === 0) return;
+            const z = map.getZoom();
+            const radius = getPoiRadiusByZoom(z);
+            const weight = z >= 16 ? 2.5 : 2;
+            poiMarkers.forEach(marker => {
+                marker.setRadius(radius);
+                marker.setStyle({ weight });
             });
         }
 
@@ -596,6 +626,7 @@
          */
         function renderDataOnMapAndUI(data) {
             poiLayerGroup.clearLayers();
+            poiMarkers = [];
 
             const categories = {
                 transit:  { key: 'transit',  label: '交通運輸', short: '交通', color: '#0ea5e9', bg: '#e0f2fe', items: [] },
@@ -654,6 +685,8 @@
             currentCategories = categories;
 
             let totalCount = 0;
+            const initialRadius = getPoiRadiusByZoom(map.getZoom());
+            const initialWeight = map.getZoom() >= 16 ? 2.5 : 2;
             Object.values(categories).forEach(cat => {
                 totalCount += cat.items.length;
                 cat.items.forEach(item => {
@@ -662,16 +695,17 @@
                     const name = item.name || item.title || item.displayName?.text || '未命名地點';
 
                     if (typeof lat === 'number' && typeof lng === 'number') {
-                        L.circleMarker([lat, lng], {
-                            radius: 7,
+                        const marker = L.circleMarker([lat, lng], {
+                            radius: initialRadius,
                             fillColor: cat.color,
                             color: '#ffffff',
-                            weight: 2,
+                            weight: initialWeight,
                             opacity: 1,
                             fillOpacity: 0.95
                         })
                         .bindPopup(`<div class="text-xs font-sans"><strong>${escapeHtml(name)}</strong><br><span style="color:${cat.color}">● ${cat.label}</span></div>`)
                         .addTo(poiLayerGroup);
+                        poiMarkers.push(marker);
                     }
                 });
             });

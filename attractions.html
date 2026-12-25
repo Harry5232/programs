@@ -93,8 +93,8 @@
             <!-- API 資料來源設定按鈕 -->
             <button onclick="openSettingsModal()" class="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
                 <i data-lucide="server" class="w-4 h-4"></i>
-                <span id="api-status-text">Worker 已連線</span>
-                <span id="api-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 ml-1"></span>
+                <span id="api-status-text">連線檢查中...</span>
+                <span id="api-status-dot" class="w-2 h-2 rounded-full bg-slate-400 ml-1"></span>
             </button>
 
             <!-- 定位並探索按鈕 -->
@@ -106,7 +106,7 @@
     </header>
 
     <!-- 通知訊息框 -->
-    <div id="toast-container" class="fixed top-20 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+    <div id="toast-container" class="fixed top-20 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm"></div>
 
     <!-- 主內容區 -->
     <main class="flex-1 flex flex-col w-full">
@@ -116,8 +116,8 @@
             <!-- 地圖狀態提示 -->
             <div class="absolute top-3 left-3 z-10 flex flex-wrap gap-2">
                 <div id="mode-badge" class="bg-white/95 backdrop-blur-sm px-3 py-1.5 rounded-full shadow-md border border-slate-200 text-xs font-medium flex items-center gap-1.5 text-slate-700">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    Cloudflare Worker 即時代理模式 (點擊地圖可切換探索點)
+                    <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+                    準備中...
                 </div>
             </div>
 
@@ -248,7 +248,7 @@
                     <label class="block text-xs font-bold text-slate-700 mb-1.5">選擇連線模式</label>
                     <select id="mode-select" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 bg-white">
                         <option value="worker">Cloudflare Worker 代理模式 (最推薦・省錢安全)</option>
-                        <option value="demo">模擬展示模式 (免 API・新莊周邊範例)</option>
+                        <option value="demo">模擬展示模式 (免 API・三重周邊範例)</option>
                     </select>
                 </div>
                 <div>
@@ -270,7 +270,7 @@
     <script>
         // --- 應用程式常數與狀態 ---
         let currentRadius = 1500;
-        const DEFAULT_CENTER = { lat: 25.0398, lng: 121.4519 }; // 新北市新莊區
+        const DEFAULT_CENTER = { lat: 25.0615, lng: 121.4882 }; // 新北市三重區
         const DEFAULT_WORKER_URL = 'https://attractions.harry5232.workers.dev/';
 
         const CATEGORIES = {
@@ -282,6 +282,7 @@
         let state = {
             workerUrl: localStorage.getItem('cf_worker_url') || DEFAULT_WORKER_URL,
             mode: localStorage.getItem('travel_app_mode') || 'worker',
+            lastActualSource: 'init', // 'worker', 'demo', 'fallback'
             center: { ...DEFAULT_CENTER },
             places: [],
             activeFilter: 'all',
@@ -300,7 +301,6 @@
             lucide.createIcons();
             initRadarChart();
             initDistanceChart();
-            updateApiStatusUI();
             initLeafletMap(state.center);
             runAnalysis(state.center);
         };
@@ -327,13 +327,13 @@
                 error: 'bg-red-600 text-white'
             };
             const el = document.createElement('div');
-            el.className = `${colors[type]} px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium transition-all duration-300 pointer-events-auto`;
+            el.className = `${colors[type]} px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium transition-all duration-300 pointer-events-auto leading-snug`;
             el.textContent = message;
             container.appendChild(el);
             setTimeout(() => {
                 el.style.opacity = '0';
                 setTimeout(() => el.remove(), 300);
-            }, 3500);
+            }, 4500);
         }
 
         function setLoading(isLoading, text = '正在搜尋周邊旅遊資源...') {
@@ -359,24 +359,29 @@
             localStorage.setItem('travel_app_mode', state.mode);
             localStorage.setItem('cf_worker_url', state.workerUrl);
             closeSettingsModal();
-            updateApiStatusUI();
-            showToast(state.mode === 'worker' ? '已切換至 Cloudflare Worker 代理模式' : '已切換至模擬展示模式', 'success');
+            showToast(state.mode === 'worker' ? '已切換至 Cloudflare Worker 代理模式' : '已切換至模擬展示模式', 'info');
             runAnalysis(state.center);
         }
 
-        function updateApiStatusUI() {
+        // 根據「實際連線結果」同步更新頂部與地圖徽章
+        function updateApiStatusUI(actualSource, errorDetail = '') {
+            state.lastActualSource = actualSource;
             const text = document.getElementById('api-status-text');
             const dot = document.getElementById('api-status-dot');
             const badge = document.getElementById('mode-badge');
 
-            if (state.mode === 'worker') {
+            if (actualSource === 'worker') {
                 text.textContent = 'Worker 已連線';
                 dot.className = 'w-2 h-2 rounded-full bg-emerald-500 ml-1';
-                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Cloudflare Worker 即時代理模式 (點擊地圖可切換探索點)';
+                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Cloudflare Worker 即時資料模式 (點擊地圖可切換探索點)';
+            } else if (actualSource === 'fallback') {
+                text.textContent = 'Worker 異常 (模擬中)';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-500 ml-1';
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span> 已退回模擬展示 (${errorDetail || 'Worker 無法取得資料'})`;
             } else {
                 text.textContent = '模擬模式';
                 dot.className = 'w-2 h-2 rounded-full bg-amber-500 ml-1';
-                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span> 模擬展示模式：新莊區周邊 (點擊地圖可切換探索點)';
+                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span> 模擬展示模式：三重區周邊 (點擊地圖可切換探索點)';
             }
         }
 
@@ -386,8 +391,8 @@
             const rText = formatRadiusText(currentRadius);
             document.getElementById('header-subtitle').textContent = `半徑 ${rText}・觀光景點・美食・交通`;
 
-            // 確保中心點座標有效，避免切換半徑時定位偏移或發生錯誤
-            if (leafletMap && state.center && typeof state.center.lat === 'number' && typeof state.center.lng === 'number') {
+            // 穩固鎖定中心點座標，避免切換半徑時定位跑掉
+            if (leafletMap && state.center && Number.isFinite(state.center.lat) && Number.isFinite(state.center.lng)) {
                 leafletMap.stop();
                 leafletMap.setView([state.center.lat, state.center.lng], getZoomForRadius(currentRadius), { animate: false });
             }
@@ -445,16 +450,20 @@
             `;
             lucide.createIcons();
 
-            try {
-                if (state.mode === 'worker' && state.workerUrl) {
+            if (state.mode === 'worker' && state.workerUrl) {
+                try {
                     await fetchFromCloudflareWorker(center);
-                } else {
-                    await new Promise(r => setTimeout(r, 300));
+                    updateApiStatusUI('worker');
+                } catch (err) {
+                    const reason = err?.message || '網路或 API 設定錯誤';
+                    console.warn('Worker 連線失敗，自動切換模擬資料:', err);
+                    updateApiStatusUI('fallback', reason);
+                    showToast(`Worker 異常：${reason}（已改用模擬資料展示）`, 'warning');
                     generateMockPlaces(center);
                 }
-            } catch (err) {
-                console.warn('Worker 連線失敗，自動切換模擬資料:', err);
-                showToast('Worker 連線失敗，已自動切換為模擬資料展示', 'warning');
+            } else {
+                await new Promise(r => setTimeout(r, 250));
+                updateApiStatusUI('demo');
                 generateMockPlaces(center);
             }
 
@@ -474,8 +483,8 @@
                 const primaryType = CATEGORIES[catKey].googleTypes[0];
                 const endpoint = `${baseUrl}/?lat=${center.lat}&lng=${center.lng}&radius=${currentRadius}&type=${encodeURIComponent(primaryType)}`;
                 const res = await fetch(endpoint);
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data = await res.json();
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || data.detail || `HTTP ${res.status}`);
                 if (data.error) throw new Error(data.error);
 
                 if (Array.isArray(data.results)) {
@@ -484,7 +493,7 @@
                         const pLat = parseFloat(place.lat ?? place.geometry?.location?.lat);
                         const pLng = parseFloat(place.lng ?? place.geometry?.location?.lng);
 
-                        if (!seenIds.has(placeId) && !isNaN(pLat) && !isNaN(pLng)) {
+                        if (!seenIds.has(placeId) && Number.isFinite(pLat) && Number.isFinite(pLng)) {
                             seenIds.add(placeId);
                             const dist = Math.round(calculateDistance(center.lat, center.lng, pLat, pLng));
                             if (dist <= currentRadius) {
@@ -506,32 +515,32 @@
 
             await Promise.all(requests);
             if (allResults.length === 0) {
-                throw new Error('Worker 回傳 0 筆資料');
+                throw new Error('回傳 0 筆資料');
             }
             state.places = allResults.sort((a, b) => a.distance - b.distance);
         }
 
-        // --- 產生模擬資料 ---
+        // --- 產生模擬資料 (三重區真實地標) ---
         function generateMockPlaces(center) {
             const mockData = [
                 // 觀光景點
-                { name: '新莊廟街 (新莊老街)', category: 'attraction', lat: 25.0345, lng: 121.4535, rating: 4.3, vicinity: '新北市新莊區新莊路' },
-                { name: '新月橋 (景觀步行橋)', category: 'attraction', lat: 25.0308, lng: 121.4488, rating: 4.6, vicinity: '新莊廟街與板橋國中之間' },
-                { name: '新莊體育園區', category: 'attraction', lat: 25.0415, lng: 121.4492, rating: 4.5, vicinity: '新北市新莊區和興街66號' },
-                { name: '新莊慈祐宮 (百年古蹟)', category: 'attraction', lat: 25.0342, lng: 121.4532, rating: 4.6, vicinity: '新北市新莊區新莊路218號' },
-                { name: '中港大排親水步道', category: 'attraction', lat: 25.0505, lng: 121.4495, rating: 4.4, vicinity: '新北市新莊區中原路' },
+                { name: '新北大都會公園 (熊猴森樂園)', category: 'attraction', lat: 25.0556, lng: 121.4810, rating: 4.7, vicinity: '新北市三重區疏洪東路一段' },
+                { name: '空軍三重一村 (眷村文化園區)', category: 'attraction', lat: 25.0598, lng: 121.5005, rating: 4.4, vicinity: '新北市三重區正義南路86巷' },
+                { name: '先嗇宮 (百年古蹟)', category: 'attraction', lat: 25.0498, lng: 121.4716, rating: 4.6, vicinity: '新北市三重區五谷王北街77號' },
+                { name: '三和夜市', category: 'attraction', lat: 25.0648, lng: 121.4998, rating: 4.4, vicinity: '新北市三重區中央北路' },
+                { name: '三重綜合體育館', category: 'attraction', lat: 25.0588, lng: 121.4875, rating: 4.3, vicinity: '新北市三重區新北大道一段2號' },
                 // 美食餐廳
-                { name: '阿瑞官粿店', category: 'food', lat: 25.0349, lng: 121.4545, rating: 4.3, vicinity: '新北市新莊區新莊路49號' },
-                { name: '老順香糕餅店', category: 'food', lat: 25.0346, lng: 121.4519, rating: 4.5, vicinity: '新北市新莊區新莊路341號' },
-                { name: '熊越岳拉麵', category: 'food', lat: 25.0518, lng: 121.4482, rating: 4.6, vicinity: '新北市新莊區幸福路736號' },
-                { name: '新莊夜市 碳烤臭豆腐', category: 'food', lat: 25.0343, lng: 121.4525, rating: 4.4, vicinity: '新北市新莊區新莊路' },
-                { name: '饗泰多 宏匯廣場店', category: 'food', lat: 25.0598, lng: 121.4496, rating: 4.5, vicinity: '新北市新莊區新北大道四段3號' },
+                { name: '今大魯肉飯', category: 'food', lat: 25.0642, lng: 121.4910, rating: 4.5, vicinity: '新北市三重區大仁街40號' },
+                { name: '五燈獎豬腳魯肉飯', category: 'food', lat: 25.0655, lng: 121.4945, rating: 4.1, vicinity: '新北市三重區自強路一段119號' },
+                { name: '店小二魯肉飯', category: 'food', lat: 25.0668, lng: 121.4972, rating: 4.3, vicinity: '新北市三重區大同北路27號' },
+                { name: '朱記花枝羹米粉炒', category: 'food', lat: 25.0622, lng: 121.4971, rating: 4.3, vicinity: '新北市三重區正義北路51號' },
+                { name: '雲林鍋貼', category: 'food', lat: 25.0609, lng: 121.4926, rating: 4.4, vicinity: '新北市三重區重新路三段97號' },
                 // 交通設施
-                { name: '捷運新莊站', category: 'transport', lat: 25.0361, lng: 121.4525, rating: 4.4, vicinity: '新北市新莊區中正路18號' },
-                { name: '捷運頭前庄站', category: 'transport', lat: 25.0397, lng: 121.4616, rating: 4.3, vicinity: '新北市新莊區思源路' },
-                { name: '捷運幸福站 (環狀線)', category: 'transport', lat: 25.0500, lng: 121.4601, rating: 4.4, vicinity: '新北市新莊區思源路' },
-                { name: '捷運輔大站', category: 'transport', lat: 25.0327, lng: 121.4354, rating: 4.4, vicinity: '新北市新莊區中正路' },
-                { name: '新莊棒球場 YouBike 站', category: 'transport', lat: 25.0410, lng: 121.4480, rating: 4.2, vicinity: '新北市新莊區和興街' }
+                { name: '捷運三重站', category: 'transport', lat: 25.0558, lng: 121.4847, rating: 4.5, vicinity: '新北市三重區捷運路36號' },
+                { name: '捷運菜寮站', category: 'transport', lat: 25.0604, lng: 121.4922, rating: 4.4, vicinity: '新北市三重區重新路三段' },
+                { name: '捷運台北橋站', category: 'transport', lat: 25.0630, lng: 121.5008, rating: 4.3, vicinity: '新北市三重區重新路一段108號' },
+                { name: '捷運三重國小站', category: 'transport', lat: 25.0703, lng: 121.4969, rating: 4.4, vicinity: '新北市三重區三和路三段' },
+                { name: 'CITYLINK 三重站轉運點', category: 'transport', lat: 25.0562, lng: 121.4852, rating: 4.4, vicinity: '新北市三重區捷運路60號' }
             ];
 
             const distFromDefault = calculateDistance(center.lat, center.lng, DEFAULT_CENTER.lat, DEFAULT_CENTER.lng);
@@ -549,8 +558,7 @@
             // 其他縣市動態產生範例點
             const places = [];
             Object.keys(CATEGORIES).forEach(catKey => {
-                const count = 4;
-                for (let i = 0; i < count; i++) {
+                for (let i = 0; i < 4; i++) {
                     const r = Math.sqrt(Math.random()) * currentRadius;
                     const theta = Math.random() * 2 * Math.PI;
                     const dy = (r * Math.sin(theta)) / 111320;
@@ -669,7 +677,6 @@
                 document.getElementById('analysis-summary').textContent = `此範圍內觀光設施較少，可試著調大上方半徑或點擊地圖其他區域重新探索。`;
             }
 
-            // 分類卡片
             document.getElementById('category-stats').innerHTML = keys.map(k => {
                 const cat = CATEGORIES[k];
                 return `
@@ -686,11 +693,9 @@
                 `;
             }).join('');
 
-            // 更新雷達圖
             radarChart.data.datasets[0].data = keys.map(k => scores[k]);
             radarChart.update();
 
-            // 更新距離分佈圖
             const r1 = Math.round(currentRadius / 3);
             const r2 = Math.round((currentRadius * 2) / 3);
             distanceChart.data.labels = [`0 - ${r1}m`, `${r1}m - ${r2}m`, `${r2}m - ${currentRadius}m`];

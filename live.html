@@ -3,967 +3,387 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>周邊生活機能分析儀表板 (1.5km 半徑)</title>
+    <title>周邊生活機能雷達</title>
     <!-- 引入 Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- 引入 Chart.js 用於繪製雷達圖 -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <!-- 引入 Leaflet CSS & JS (用於 Demo 模式或無 API Key 時的備用地圖) -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <!-- 引入 Google Fonts: Noto Sans TC 與 Inter -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- 引入 Inter 字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- 引入 Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- 引入 Leaflet 地圖庫 -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- 引入 Chart.js 繪製雷達圖 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         body {
-            font-family: 'Inter', 'Noto Sans TC', sans-serif;
-            background-color: #f8fafc;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f3f6f8;
         }
-        /* 自訂捲軸樣式 */
-        ::-webkit-scrollbar {
-            width: 6px;
-            height: 6px;
+        /* 自訂 Leaflet 同心圓標籤樣式 */
+        .radar-label-icon {
+            background: transparent;
+            border: none;
         }
-        ::-webkit-scrollbar-track {
-            background: #f1f5f9;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 3px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
-        }
-        #map-container {
-            min-height: 450px;
-            z-index: 1;
-        }
-        /* 自訂 Leaflet 同心圓距離標籤 */
-        .distance-label {
-            background: rgba(255, 255, 255, 0.9);
-            border: 1px solid #cbd5e1;
+        .radar-pill {
+            display: inline-block;
+            padding: 2px 10px;
             border-radius: 9999px;
-            padding: 1px 6px;
-            font-size: 10px;
+            font-size: 11px;
             font-weight: 700;
-            color: #475569;
             white-space: nowrap;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+            transform: translate(-50%, -50%);
+            background: rgba(255, 255, 255, 0.96);
         }
-        .loader {
-            border: 3px solid #f3f3f3;
-            border-top: 3px solid #3b82f6;
-            border-radius: 50%;
-            width: 24px;
-            height: 24px;
-            animation: spin 1s linear infinite;
+        /* 隱藏原生 select 箭頭 */
+        select.custom-select {
+            appearance: none;
+            -webkit-appearance: none;
         }
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
+        /* 調整 Leaflet 縮放按鈕樣式 */
+        .leaflet-control-zoom {
+            border: none !important;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.12) !important;
+            margin-left: 12px !important;
+            margin-top: 52px !important;
+        }
+        .leaflet-control-zoom a {
+            border-radius: 10px !important;
+            margin-bottom: 4px;
+            color: #334155 !important;
+            font-weight: bold !important;
         }
     </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        tealbrand: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                            800: '#115e59',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
 </head>
-<body class="text-slate-800 antialiased min-h-screen flex flex-col bg-slate-50">
+<body class="text-slate-800 min-h-screen flex flex-col">
 
-    <!-- 頂部導覽列 -->
-    <header class="sticky top-0 bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-sm z-30">
-        <div class="flex items-center gap-2.5">
-            <div class="bg-blue-600 text-white p-2 rounded-xl shadow-sm">
-                <i data-lucide="radar" class="w-5 h-5"></i>
+    <!-- 頂部標題與控制列 -->
+    <header class="bg-white border-b border-slate-200/80 sticky top-0 z-[1000] shadow-sm">
+        <div class="max-w-3xl mx-auto px-4 pt-3.5 pb-3 space-y-3">
+            <!-- 標題列 -->
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-tealbrand-600 text-white flex items-center justify-center shadow-sm flex-shrink-0">
+                    <i data-lucide="home" class="w-6 h-6"></i>
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-tight">周邊生活機能雷達</h1>
+                    <p id="subtitleText" class="text-xs text-slate-500 mt-0.5 truncate">半徑 1.5 公里 • 交通 • 醫療 • 採買 • 餐飲 • 學校 • 公園</p>
+                </div>
             </div>
-            <div>
-                <h1 class="text-lg font-bold text-slate-900 leading-tight">生活機能分析雷達</h1>
-                <p class="text-xs text-slate-500">半徑 1.5 公里周邊環境評估</p>
+
+            <!-- 膠囊控制列 -->
+            <div class="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
+                <!-- 半徑下拉選單 -->
+                <div class="relative flex-shrink-0">
+                    <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-tealbrand-600">
+                        <i data-lucide="radar" class="w-4 h-4"></i>
+                    </div>
+                    <select id="radiusSelect" class="custom-select bg-slate-50 hover:bg-slate-100 border border-slate-200 text-tealbrand-700 font-semibold text-sm rounded-full pl-9 pr-8 py-2 focus:outline-none focus:ring-2 focus:ring-tealbrand-500/30 cursor-pointer transition-colors">
+                        <option value="500">0.5 km</option>
+                        <option value="1000">1.0 km</option>
+                        <option value="1500" selected>1.5 km</option>
+                        <option value="2000">2.0 km</option>
+                        <option value="3000">3.0 km</option>
+                        <option value="5000">5.0 km</option>
+                    </select>
+                    <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-tealbrand-600">
+                        <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                    </div>
+                </div>
+
+                <!-- Worker 連線狀態標籤 -->
+                <div class="flex-shrink-0 flex items-center space-x-1.5 bg-slate-50 border border-slate-200 rounded-full px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700">
+                    <i data-lucide="server" class="w-3.5 h-3.5 text-slate-500"></i>
+                    <span id="workerStatusText">Worker 已連線</span>
+                    <span id="workerStatusDot" class="w-2 h-2 rounded-full bg-emerald-500 ml-0.5"></span>
+                </div>
+
+                <!-- 定位並探索按鈕 -->
+                <button id="analyzeBtn" onclick="locateAndExplore()" class="flex-shrink-0 ml-auto bg-tealbrand-600 hover:bg-tealbrand-700 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-full shadow-sm transition-all flex items-center space-x-1.5 disabled:opacity-60">
+                    <i id="btnIcon" data-lucide="crosshair" class="w-4 h-4"></i>
+                    <span id="btnText">定位並探索</span>
+                </button>
             </div>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-            <!-- API Key 設定按鈕 -->
-            <button onclick="openSettingsModal()" class="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors">
-                <i data-lucide="key" class="w-4 h-4"></i>
-                <span id="api-status-text">設定 Google API</span>
-                <span id="api-status-dot" class="w-2 h-2 rounded-full bg-amber-500 ml-1"></span>
-            </button>
-
-            <!-- 取得目前位置按鈕 -->
-            <button onclick="getCurrentLocation()" id="btn-locate" class="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm transition-colors">
-                <i data-lucide="crosshair" class="w-4 h-4"></i>
-                <span>定位並分析</span>
-            </button>
         </div>
     </header>
 
-    <!-- 通知訊息框 (取代 alert) -->
-    <div id="toast-container" class="fixed top-20 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+    <!-- 地圖區域 (仿截圖滿版配置) -->
+    <section class="relative w-full h-[52vh] min-h-[380px] max-h-[540px] bg-slate-200 border-b border-slate-200">
+        <div id="map" class="w-full h-full z-0"></div>
 
-    <!-- 主內容區：改為上下排版，上方寬敞地圖、下方詳細分析面板 -->
-    <main class="flex-1 flex flex-col w-full">
-        
-        <!-- 上方：全寬互動地圖區域 -->
-        <section class="relative w-full h-[55vh] min-h-[450px] max-h-[650px] bg-slate-200 shrink-0 border-b border-slate-200 shadow-inner">
-            <!-- 地圖模式提示標籤 -->
-            <div class="absolute top-3 left-3 z-10 flex flex-wrap gap-2">
-                <div id="mode-badge" class="bg-white/95 backdrop-blur-sm px-3 py-1.5 rounded-full shadow-md border border-slate-200 text-xs font-medium flex items-center gap-1.5 text-slate-700">
-                    <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-                    目前為模擬展示模式 (可點擊地圖切換中心點)
-                </div>
-            </div>
-
-            <!-- 地圖右下角分類圖例 -->
-            <div class="absolute bottom-6 left-3 z-10 bg-white/95 backdrop-blur-sm px-3 py-2 rounded-xl shadow-md border border-slate-200 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-medium text-slate-700">
-                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>交通</span>
-                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span>餐飲</span>
-                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>醫療</span>
-                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>購物</span>
-                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-violet-500"></span>教育</span>
-            </div>
-
-            <!-- 實際地圖容器 -->
-            <div id="map-container" class="w-full h-full"></div>
-
-            <!-- 載入中遮罩 -->
-            <div id="map-loader" class="hidden absolute inset-0 bg-white/70 backdrop-blur-[2px] z-20 flex flex-col items-center justify-center gap-3">
-                <div class="loader"></div>
-                <p id="loader-text" class="text-sm font-medium text-slate-700">正在分析 1.5 公里內生活機能...</p>
-            </div>
-        </section>
-
-        <!-- 下方：寬版詳細數據分析儀表板 -->
-        <section class="w-full max-w-7xl mx-auto p-4 md:p-6 flex flex-col gap-6">
-            
-            <!-- 第一列：綜合評分 + 雷達圖 + 距離分佈圖 -->
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                
-                <!-- 綜合評分與雷達圖 (佔 5 欄) -->
-                <div class="lg:col-span-5 bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex flex-col justify-between">
-                    <div class="flex items-start justify-between mb-3">
-                        <div>
-                            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">綜合機能評分</p>
-                            <h2 id="current-coords" class="text-sm font-medium text-slate-600 mt-0.5 flex items-center gap-1">
-                                <i data-lucide="map-pin" class="w-3.5 h-3.5 text-blue-500"></i>
-                                <span>尚未定位</span>
-                            </h2>
-                        </div>
-                        <div class="text-right">
-                            <div class="flex items-baseline justify-end gap-1">
-                                <span id="total-score" class="text-4xl font-bold text-blue-600">--</span>
-                                <span class="text-sm text-slate-400 font-medium">/ 100</span>
-                            </div>
-                            <span id="score-badge" class="inline-block mt-1 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-slate-100 text-slate-600">
-                                等待分析
-                            </span>
-                        </div>
-                    </div>
-
-                    <div class="relative w-full h-56 flex items-center justify-center">
-                        <canvas id="radarChart"></canvas>
-                    </div>
-
-                    <div class="mt-4 p-3 bg-blue-50/70 rounded-xl border border-blue-100 text-sm text-blue-900 flex items-start gap-2.5">
-                        <i data-lucide="sparkles" class="w-4 h-4 text-blue-600 shrink-0 mt-0.5"></i>
-                        <p id="analysis-summary" class="leading-relaxed">請點擊上方「定位並分析」按鈕，或直接點擊地圖上的任意位置，開始評估周邊 1.5 公里內的生活機能。</p>
-                    </div>
-                </div>
-
-                <!-- 右側詳細統計區 (佔 7 欄) -->
-                <div class="lg:col-span-7 flex flex-col gap-5">
-                    
-                    <!-- 各項分類數據卡片 -->
-                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3" id="category-stats">
-                        <!-- 由 JS 動態生成 -->
-                    </div>
-
-                    <!-- 步行距離分佈分析 (新增) -->
-                    <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex-1 flex flex-col">
-                        <div class="flex items-center justify-between mb-3">
-                            <div>
-                                <h3 class="font-bold text-slate-800 flex items-center gap-2">
-                                    <i data-lucide="footprints" class="w-4 h-4 text-blue-600"></i>
-                                    步行距離圈設施分佈
-                                </h3>
-                                <p class="text-xs text-slate-400 mt-0.5">依據直線距離劃分 500m、1km 與 1.5km 三個生活圈</p>
-                            </div>
-                        </div>
-                        <div class="relative w-full flex-1 min-h-[180px]">
-                            <canvas id="distanceChart"></canvas>
-                        </div>
-                    </div>
-
-                </div>
-            </div>
-
-            <!-- 第二列：詳細周邊設施清單 (寬版表格設計) -->
-            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col overflow-hidden">
-                <div class="p-4 md:px-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                    <div class="flex items-center gap-3">
-                        <h3 class="font-bold text-slate-800 text-base flex items-center gap-2">
-                            <i data-lucide="list" class="w-4 h-4 text-blue-600"></i>
-                            周邊設施詳細清單
-                        </h3>
-                        <span id="places-count" class="text-xs font-medium text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">0 筆資料</span>
-                    </div>
-
-                    <!-- 分類篩選標籤 -->
-                    <div class="flex gap-1.5 overflow-x-auto pb-1 sm:pb-0" id="filter-tabs">
-                        <button onclick="filterPlaces('all')" data-cat="all" class="filter-btn active px-3.5 py-1.5 rounded-full text-xs font-medium bg-blue-600 text-white whitespace-nowrap transition-colors">全部</button>
-                        <button onclick="filterPlaces('transport')" data-cat="transport" class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 whitespace-nowrap transition-colors">交通</button>
-                        <button onclick="filterPlaces('food')" data-cat="food" class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 whitespace-nowrap transition-colors">餐飲</button>
-                        <button onclick="filterPlaces('medical')" data-cat="medical" class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 whitespace-nowrap transition-colors">醫療</button>
-                        <button onclick="filterPlaces('shopping')" data-cat="shopping" class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 whitespace-nowrap transition-colors">購物</button>
-                        <button onclick="filterPlaces('education')" data-cat="education" class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 whitespace-nowrap transition-colors">教育</button>
-                    </div>
-                </div>
-                
-                <!-- 寬版清單表格 -->
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                                <th class="py-3 px-4 md:px-6 w-24">分類</th>
-                                <th class="py-3 px-4">設施名稱 / 地址</th>
-                                <th class="py-3 px-4 w-32">直線距離</th>
-                                <th class="py-3 px-4 w-32 hidden sm:table-cell">預估步行</th>
-                                <th class="py-3 px-4 w-24 text-center">評分</th>
-                                <th class="py-3 px-4 md:px-6 w-36 text-right">操作</th>
-                            </tr>
-                        </thead>
-                        <tbody id="places-list" class="divide-y divide-slate-100 text-sm">
-                            <tr>
-                                <td colspan="6" class="p-8 text-center text-slate-400">尚無設施資料</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-        </section>
-    </main>
-
-    <!-- Google API Key 設定彈窗 -->
-    <div id="settings-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
-            <div class="p-5 border-b border-slate-100 flex items-center justify-between">
-                <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
-                    <i data-lucide="key" class="w-5 h-5 text-blue-600"></i>
-                    Google Maps API 設定
-                </h3>
-                <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
-                    <i data-lucide="x" class="w-5 h-5"></i>
-                </button>
-            </div>
-            <div class="p-5 flex flex-col gap-4">
-                <p class="text-sm text-slate-600 leading-relaxed">
-                    輸入您的 Google Maps JavaScript API Key（需啟用 <strong>Maps JavaScript API</strong> 與 <strong>Places API</strong>），即可查詢真實的 1.5 公里內周邊設施。
-                </p>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">API Key</label>
-                    <input type="password" id="api-key-input" placeholder="AIzaSy..." class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
-                    <p class="text-xs text-slate-400 mt-1.5">金鑰僅會暫存於您的瀏覽器本機端 (LocalStorage)，不會上傳至任何伺服器。</p>
-                </div>
-                <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800">
-                    <strong>沒有 API Key？</strong> 可以直接留空並使用「模擬展示模式」，體驗完整的雷達圖分析與地圖互動介面。
-                </div>
-            </div>
-            <div class="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
-                <button onclick="clearApiKey()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200 rounded-xl transition-colors">清除並用模擬模式</button>
-                <button onclick="saveApiKey()" class="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition-colors">儲存並啟用</button>
+        <!-- 左上角浮動提示膠囊 -->
+        <div class="absolute top-3 left-3 right-3 sm:right-auto z-[400] pointer-events-none">
+            <div class="inline-flex items-center space-x-2 bg-white/95 backdrop-blur-sm px-3.5 py-1.5 rounded-full shadow-md border border-slate-200/80 text-xs font-medium text-slate-700 max-w-full">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0"></span>
+                <span id="mapBannerText" class="truncate">Cloudflare Worker 即時資料模式 (點擊地圖可切換探索點)</span>
             </div>
         </div>
-    </div>
+
+        <!-- 左下角圖例膠囊 -->
+        <div class="absolute bottom-3 left-3 right-3 sm:right-auto z-[400] pointer-events-none">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 bg-white/95 backdrop-blur-sm px-3.5 py-1.5 rounded-2xl shadow-md border border-slate-200/80 text-[11px] sm:text-xs font-medium text-slate-700 w-fit max-w-full">
+                <div class="flex items-center space-x-1">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#0ea5e9]"></span>
+                    <span>交通</span>
+                </div>
+                <div class="flex items-center space-x-1">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#f43f5e]"></span>
+                    <span>醫療</span>
+                </div>
+                <div class="flex items-center space-x-1">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#8b5cf6]"></span>
+                    <span>採買</span>
+                </div>
+                <div class="flex items-center space-x-1">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#f59e0b]"></span>
+                    <span>餐飲</span>
+                </div>
+                <div class="flex items-center space-x-1">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#6366f1]"></span>
+                    <span>學校</span>
+                </div>
+                <div class="flex items-center space-x-1">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#10b981]"></span>
+                    <span>公園</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 載入遮罩 -->
+        <div id="mapLoading" class="hidden absolute inset-0 z-[500] bg-white/60 backdrop-blur-[2px] flex items-center justify-center">
+            <div class="bg-white px-5 py-3 rounded-2xl shadow-lg border border-slate-100 flex items-center space-x-3">
+                <div class="w-5 h-5 border-2 border-tealbrand-100 border-t-tealbrand-600 rounded-full animate-spin"></div>
+                <span id="loadingText" class="text-sm font-medium text-slate-700">正在掃描周邊資料...</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- 下方分析卡片區 -->
+    <main class="flex-grow max-w-3xl w-full mx-auto px-4 py-5 space-y-5">
+
+        <!-- 訊息提示框 -->
+        <div id="statusBanner" class="hidden rounded-2xl p-3.5 border flex items-start space-x-2.5 text-sm">
+            <i id="statusIcon" data-lucide="info" class="w-4 h-4 mt-0.5 flex-shrink-0"></i>
+            <div class="flex-1" id="statusMessage"></div>
+            <button onclick="hideStatus()" class="p-0.5 rounded hover:bg-black/5">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- 綜合評分與雷達圖卡片 -->
+        <section class="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200/80">
+            <div class="flex items-start justify-between gap-4">
+                <div class="space-y-1.5">
+                    <h2 class="text-sm font-medium text-slate-500">生活機能綜合評分</h2>
+                    <div class="flex items-center space-x-1.5 text-slate-700 font-semibold text-sm sm:text-base font-mono">
+                        <i data-lucide="map-pin" class="w-4 h-4 text-tealbrand-600 flex-shrink-0"></i>
+                        <span id="coordDisplay">25.0615, 121.4882</span>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <div class="flex items-baseline justify-end space-x-1">
+                        <span id="totalScore" class="text-4xl sm:text-5xl font-extrabold text-tealbrand-600 tracking-tight">--</span>
+                        <span class="text-sm font-medium text-slate-400">/ 100</span>
+                    </div>
+                    <span id="scoreBadge" class="inline-block mt-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-tealbrand-700 border border-emerald-100">
+                        等待分析
+                    </span>
+                </div>
+            </div>
+
+            <!-- 雷達圖容器 -->
+            <div class="mt-4 h-64 sm:h-72 relative flex items-center justify-center">
+                <canvas id="radarChart"></canvas>
+            </div>
+        </section>
+
+        <!-- 詳細清單區塊 -->
+        <section id="resultSection" class="bg-white rounded-3xl shadow-sm border border-slate-200/80 overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                    <i data-lucide="list" class="w-4 h-4 text-tealbrand-600"></i>
+                    <h3 class="font-bold text-slate-800 text-sm sm:text-base">周邊設施明細</h3>
+                </div>
+                <span id="placeCountBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                    共 0 筆
+                </span>
+            </div>
+
+            <div id="structuredResult" class="p-4 sm:p-5 space-y-4">
+                <p class="text-sm text-slate-400 text-center py-6">點擊上方「定位並探索」或直接點擊地圖上的任意位置開始分析。</p>
+            </div>
+
+            <!-- 原始 JSON 折疊檢視 -->
+            <details class="border-t border-slate-100 group">
+                <summary class="px-5 py-3 text-xs font-medium text-slate-500 cursor-pointer hover:bg-slate-50 flex items-center justify-between select-none">
+                    <span>檢視 Worker 原始回傳資料</span>
+                    <i data-lucide="chevron-down" class="w-4 h-4 transition-transform group-open:rotate-180"></i>
+                </summary>
+                <div class="p-4 bg-slate-900 text-slate-100 overflow-x-auto">
+                    <pre id="rawJsonDisplay" class="text-xs font-mono leading-relaxed">{}</pre>
+                </div>
+            </details>
+        </section>
+
+    </main>
 
     <script>
-        // --- 應用程式狀態與常數 ---
-        const RADIUS_METERS = 1500; // 1.5 公里
-        // 預設中心點 (新北市三重區附近)
-        const DEFAULT_CENTER = { lat: 25.0615, lng: 121.4882 };
+        lucide.createIcons();
 
-        const CATEGORIES = {
-            transport: { label: '交通', color: '#3b82f6', icon: 'train-front', googleTypes: ['transit_station', 'subway_station', 'bus_station'] },
-            food: { label: '餐飲', color: '#f97316', icon: 'utensils', googleTypes: ['restaurant', 'cafe'] },
-            medical: { label: '醫療', color: '#ef4444', icon: 'hospital', googleTypes: ['hospital', 'pharmacy', 'clinic'] },
-            shopping: { label: '購物', color: '#10b981', icon: 'shopping-bag', googleTypes: ['supermarket', 'convenience_store', 'shopping_mall'] },
-            education: { label: '教育', color: '#8b5cf6', icon: 'graduation-cap', googleTypes: ['school', 'library'] }
-        };
+        const WORKER_URL = 'https://live.harry5232.workers.dev/';
 
-        let state = {
-            apiKey: localStorage.getItem('gmaps_api_key') || '',
-            mode: 'demo', // 'demo' (Leaflet) 或 'google' (Google Maps API)
-            center: { ...DEFAULT_CENTER },
-            places: [],
-            activeFilter: 'all'
-        };
+        // 預設中心點 (三重區，與截圖一致)
+        let currentCoords = { lat: 25.0615, lng: 121.4882 };
+        let map = null;
+        let centerMarker = null;
+        let circleLayers = [];
+        let labelLayers = [];
+        let poiLayerGroup = null;
+        let radarChartInstance = null;
 
-        // 地圖與圖表物件
-        let leafletMap = null;
-        let leafletLayerGroup = null;
-        let leafletMarkersById = {};
-        let googleMap = null;
-        let googleMarkers = [];
-        let googleMarkersById = {};
-        let googleInfoWindow = null;
-        let googleCircles = [];
-        let googlePlacesService = null;
-        let radarChart = null;
-        let distanceChart = null;
+        // DOM 元素
+        const radiusSelect = document.getElementById('radiusSelect');
+        const subtitleText = document.getElementById('subtitleText');
+        const coordDisplay = document.getElementById('coordDisplay');
+        const mapLoading = document.getElementById('mapLoading');
+        const loadingText = document.getElementById('loadingText');
+        const totalScoreEl = document.getElementById('totalScore');
+        const scoreBadgeEl = document.getElementById('scoreBadge');
+        const structuredResult = document.getElementById('structuredResult');
+        const placeCountBadge = document.getElementById('placeCountBadge');
+        const rawJsonDisplay = document.getElementById('rawJsonDisplay');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const workerStatusText = document.getElementById('workerStatusText');
+        const workerStatusDot = document.getElementById('workerStatusDot');
 
-        // --- 初始化 ---
-        window.onload = function() {
-            lucide.createIcons();
-            initRadarChart();
-            initDistanceChart();
-            updateApiStatusUI();
-
-            if (state.apiKey) {
-                loadGoogleMapsScript(state.apiKey);
-            } else {
-                initLeafletMap(state.center);
-                // 啟動時先執行一次模擬分析
-                runAnalysis(state.center);
-            }
-        };
-
-        // --- UI 輔助函式 ---
-        function showToast(message, type = 'info') {
-            const container = document.getElementById('toast-container');
-            const colors = {
-                info: 'bg-slate-800 text-white',
-                success: 'bg-emerald-600 text-white',
-                warning: 'bg-amber-600 text-white',
-                error: 'bg-red-600 text-white'
-            };
-            const el = document.createElement('div');
-            el.className = `${colors[type]} px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium transition-all duration-300 pointer-events-auto flex items-center gap-2`;
-            el.textContent = message;
-            container.appendChild(el);
-            setTimeout(() => {
-                el.style.opacity = '0';
-                setTimeout(() => el.remove(), 300);
-            }, 3500);
-        }
-
-        function setLoading(isLoading, text = '正在分析 1.5 公里內生活機能...') {
-            const loader = document.getElementById('map-loader');
-            document.getElementById('loader-text').textContent = text;
-            if (isLoading) {
-                loader.classList.remove('hidden');
-            } else {
-                loader.classList.add('hidden');
-            }
-        }
-
-        function openSettingsModal() {
-            document.getElementById('api-key-input').value = state.apiKey;
-            document.getElementById('settings-modal').classList.remove('hidden');
-        }
-
-        function closeSettingsModal() {
-            document.getElementById('settings-modal').classList.add('hidden');
-        }
-
-        function saveApiKey() {
-            const key = document.getElementById('api-key-input').value.trim();
-            if (!key) {
-                clearApiKey();
-                return;
-            }
-            state.apiKey = key;
-            localStorage.setItem('gmaps_api_key', key);
-            closeSettingsModal();
-            showToast('正在載入 Google Maps API...', 'info');
-            location.reload(); // 重新載入以乾淨地初始化 Google Maps
-        }
-
-        function clearApiKey() {
-            state.apiKey = '';
-            localStorage.removeItem('gmaps_api_key');
-            closeSettingsModal();
-            showToast('已切換回模擬展示模式', 'info');
-            location.reload();
-        }
-
-        function updateApiStatusUI() {
-            const text = document.getElementById('api-status-text');
-            const dot = document.getElementById('api-status-dot');
-            const badge = document.getElementById('mode-badge');
-
-            if (state.apiKey && state.mode === 'google') {
-                text.textContent = 'Google API 已連線';
-                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 ml-1';
-                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Google Maps 即時資料模式 (點擊地圖可切換位置)';
-            } else {
-                text.textContent = '設定 Google API';
-                dot.className = 'w-2 h-2 rounded-full bg-amber-500 ml-1';
-                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span> 模擬展示模式 (點擊地圖可切換位置)';
-            }
-        }
-
-        // --- 定位功能 ---
-        function getCurrentLocation() {
-            if (!navigator.geolocation) {
-                showToast('您的瀏覽器不支援地理定位功能', 'error');
-                return;
-            }
-            setLoading(true, '正在取得您的目前位置...');
-            navigator.geolocation.getCurrentPosition(
-                (position) => {
-                    const newCenter = {
-                        lat: position.coords.latitude,
-                        lng: position.coords.longitude
-                    };
-                    state.center = newCenter;
-                    showToast('定位成功！正在分析周邊 1.5 公里機能', 'success');
-                    updateMapCenter(newCenter);
-                    runAnalysis(newCenter);
-                },
-                (error) => {
-                    setLoading(false);
-                    console.warn('Geolocation error:', error);
-                    showToast('無法取得位置權限，改用目前地圖中心點進行分析', 'warning');
-                    runAnalysis(state.center);
-                },
-                { enableHighAccuracy: true, timeout: 8000 }
-            );
-        }
-
-        // --- Leaflet 地圖 (模擬模式) ---
-        function initLeafletMap(center) {
-            state.mode = 'demo';
-            updateApiStatusUI();
-            const container = document.getElementById('map-container');
-            container.innerHTML = '';
-
-            leafletMap = L.map('map-container').setView([center.lat, center.lng], 14);
-            L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-                attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
-            }).addTo(leafletMap);
-
-            leafletLayerGroup = L.layerGroup().addTo(leafletMap);
-
-            // 點擊地圖切換中心點
-            leafletMap.on('click', (e) => {
-                state.center = { lat: e.latlng.lat, lng: e.latlng.lng };
-                runAnalysis(state.center);
-            });
-        }
-
-        // --- Google Maps API 載入與初始化 ---
-        function loadGoogleMapsScript(apiKey) {
-            const script = document.createElement('script');
-            script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places&callback=initGoogleMap`;
-            script.async = true;
-            script.defer = true;
-            script.onerror = () => {
-                showToast('Google Maps API 載入失敗，請檢查金鑰是否正確。已自動切換回模擬模式。', 'error');
-                initLeafletMap(state.center);
-                runAnalysis(state.center);
-            };
-            document.head.appendChild(script);
-        }
-
-        window.initGoogleMap = function() {
-            state.mode = 'google';
-            updateApiStatusUI();
-
-            googleMap = new google.maps.Map(document.getElementById('map-container'), {
-                center: state.center,
+        /**
+         * 初始化 Leaflet 地圖 (使用 Google Maps 道路圖磚)
+         */
+        function initMap() {
+            map = L.map('map', {
+                center: [currentCoords.lat, currentCoords.lng],
                 zoom: 14,
-                mapTypeControl: false,
-                streetViewControl: false
+                zoomControl: true
             });
 
-            googleInfoWindow = new google.maps.InfoWindow();
-            googlePlacesService = new google.maps.places.PlacesService(googleMap);
+            L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+                attribution: '&copy; Google Maps',
+                maxZoom: 20
+            }).addTo(map);
 
-            googleMap.addListener('click', (e) => {
-                state.center = { lat: e.latLng.lat(), lng: e.latLng.lng() };
-                runAnalysis(state.center);
+            poiLayerGroup = L.layerGroup().addTo(map);
+
+            // 點擊地圖可切換探索點
+            map.on('click', (e) => {
+                currentCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
+                updateMapCenterAndCircles();
+                fetchAndRender();
             });
 
-            // 初始執行分析
-            runAnalysis(state.center);
-        };
-
-        // --- 更新地圖中心 ---
-        function updateMapCenter(center) {
-            if (state.mode === 'google' && googleMap) {
-                googleMap.panTo(center);
-            } else if (leafletMap) {
-                leafletMap.setView([center.lat, center.lng], 14);
-            }
+            updateMapCenterAndCircles();
+            initRadarChart([0, 0, 0, 0, 0, 0]);
         }
 
-        // --- 核心分析流程 ---
-        async function runAnalysis(center) {
-            setLoading(true, '正在分析半徑 1.5 公里內生活機能...');
-            document.getElementById('current-coords').innerHTML = `
-                <i data-lucide="map-pin" class="w-3.5 h-3.5 text-blue-500"></i>
-                <span>${center.lat.toFixed(4)}, ${center.lng.toFixed(4)}</span>
-            `;
-            lucide.createIcons();
+        /**
+         * 繪製中心標記與三層同心圓雷達範圍
+         */
+        function updateMapCenterAndCircles() {
+            const radius = Number(radiusSelect.value);
+            const kmText = (radius / 1000).toFixed(1);
+            subtitleText.textContent = `半徑 ${kmText} 公里 • 交通 • 醫療 • 採買 • 餐飲 • 學校 • 公園`;
+            coordDisplay.textContent = `${currentCoords.lat.toFixed(4)}, ${currentCoords.lng.toFixed(4)}`;
 
-            if (state.mode === 'google' && googlePlacesService) {
-                await fetchGooglePlaces(center);
-            } else {
-                // 模擬網路延遲以提升體驗
-                await new Promise(r => setTimeout(r, 500));
-                generateMockPlaces(center);
-            }
+            // 清除舊圖層
+            if (centerMarker) map.removeLayer(centerMarker);
+            circleLayers.forEach(c => map.removeLayer(c));
+            labelLayers.forEach(l => map.removeLayer(l));
+            circleLayers = [];
+            labelLayers = [];
 
-            renderMapOverlays(center);
-            calculateAndRenderScores();
-            renderPlacesList();
-            setLoading(false);
-        }
+            // 中心藍色圖釘
+            centerMarker = L.marker([currentCoords.lat, currentCoords.lng]).addTo(map);
 
-        // --- Google Places API 查詢 (當有提供 API Key 時使用) ---
-        async function fetchGooglePlaces(center) {
-            const location = new google.maps.LatLng(center.lat, center.lng);
-            const allResults = [];
-            const seenPlaceIds = new Set();
+            // 計算三層半徑 (1/3, 2/3, 1)
+            const r1 = Math.round(radius / 3);
+            const r2 = Math.round((radius * 2) / 3);
+            const r3 = radius;
 
-            const searchPromises = Object.keys(CATEGORIES).map(catKey => {
-                const cat = CATEGORIES[catKey];
-                return new Promise((resolve) => {
-                    googlePlacesService.nearbySearch({
-                        location: location,
-                        radius: RADIUS_METERS,
-                        type: cat.googleTypes[0]
-                    }, (results, status) => {
-                        if (status === google.maps.places.PlacesServiceStatus.OK && results) {
-                            results.forEach(place => {
-                                if (!seenPlaceIds.has(place.place_id)) {
-                                    seenPlaceIds.add(place.place_id);
-                                    const pLat = place.geometry.location.lat();
-                                    const pLng = place.geometry.location.lng();
-                                    const dist = Math.round(calculateDistance(center.lat, center.lng, pLat, pLng));
-                                    if (dist <= RADIUS_METERS) {
-                                        allResults.push({
-                                            id: place.place_id,
-                                            name: place.name,
-                                            category: catKey,
-                                            lat: pLat,
-                                            lng: pLng,
-                                            distance: dist,
-                                            rating: place.rating || null,
-                                            vicinity: place.vicinity || ''
-                                        });
-                                    }
-                                }
-                            });
-                        }
-                        resolve();
-                    });
-                });
-            });
-
-            await Promise.all(searchPromises);
-            state.places = allResults.sort((a, b) => a.distance - b.distance);
-        }
-
-        // --- 產生模擬資料 (優先代入三重區周邊真實地標) ---
-        function generateMockPlaces(center) {
-            // 判斷中心點是否靠近預設三重區 (約 3 公里內)
-            const distFromDefault = calculateDistance(center.lat, center.lng, DEFAULT_CENTER.lat, DEFAULT_CENTER.lng);
-
-            if (distFromDefault < 3000) {
-                const realPlaces = [
-                    // 交通
-                    { name: '捷運三重站', category: 'transport', lat: 25.0558, lng: 121.4847, rating: 4.5, vicinity: '新北市三重區捷運路36號' },
-                    { name: '捷運菜寮站', category: 'transport', lat: 25.0604, lng: 121.4922, rating: 4.4, vicinity: '新北市三重區重新路三段' },
-                    { name: '捷運台北橋站', category: 'transport', lat: 25.0630, lng: 121.5008, rating: 4.3, vicinity: '新北市三重區重新路一段108號' },
-                    { name: '捷運三重國小站', category: 'transport', lat: 25.0703, lng: 121.4969, rating: 4.4, vicinity: '新北市三重區三和路三段' },
-                    { name: '捷運先嗇宮站', category: 'transport', lat: 25.0465, lng: 121.4719, rating: 4.2, vicinity: '新北市三重區重新路五段' },
-                    { name: '三重綜合體育館 公車站', category: 'transport', lat: 25.0588, lng: 121.4875, rating: 4.1, vicinity: '新北市三重區新北大道一段' },
-                    // 醫療
-                    { name: '新北市立聯合醫院 三重院區', category: 'medical', lat: 25.0602, lng: 121.4872, rating: 3.9, vicinity: '新北市三重區新北大道一段3號' },
-                    { name: '祐民醫院', category: 'medical', lat: 25.0641, lng: 121.4978, rating: 4.0, vicinity: '新北市三重區重新路二段' },
-                    { name: '宏仁醫院', category: 'medical', lat: 25.0685, lng: 121.4955, rating: 3.8, vicinity: '新北市三重區三和路二段' },
-                    { name: '大樹連鎖藥局 三重正義店', category: 'medical', lat: 25.0628, lng: 121.4962, rating: 4.6, vicinity: '新北市三重區正義北路' },
-                    // 購物
-                    { name: 'CITYLINK 三重店', category: 'shopping', lat: 25.0558, lng: 121.4847, rating: 4.5, vicinity: '新北市三重區捷運路60號' },
-                    { name: '家樂福 重新店', category: 'shopping', lat: 25.0488, lng: 121.4735, rating: 4.3, vicinity: '新北市三重區重新路五段654號' },
-                    { name: '迪卡儂 三重店', category: 'shopping', lat: 25.0645, lng: 121.4888, rating: 4.5, vicinity: '新北市三重區集美街18號' },
-                    { name: '天台廣場', category: 'shopping', lat: 25.0632, lng: 121.4981, rating: 3.9, vicinity: '新北市三重區重新路二段78號' },
-                    { name: '全聯福利中心 三重重陽店', category: 'shopping', lat: 25.0619, lng: 121.4852, rating: 4.2, vicinity: '新北市三重區重陽路一段' },
-                    { name: '三和夜市', category: 'shopping', lat: 25.0648, lng: 121.4998, rating: 4.4, vicinity: '新北市三重區中央北路' },
-                    // 教育
-                    { name: '新北市立三重高級中學', category: 'education', lat: 25.0581, lng: 121.4820, rating: 4.3, vicinity: '新北市三重區集美街212號' },
-                    { name: '新北市三重區集美國民小學', category: 'education', lat: 25.0574, lng: 121.4859, rating: 4.5, vicinity: '新北市三重區集美街10號' },
-                    { name: '新北市三重區修德國民小學', category: 'education', lat: 25.0635, lng: 121.4865, rating: 4.2, vicinity: '新北市三重區重陽路三段' },
-                    { name: '新北市立圖書館 三重分館', category: 'education', lat: 25.0628, lng: 121.4848, rating: 4.4, vicinity: '新北市三重區自強路一段158號' },
-                    { name: '新北市立圖書館 南區分館', category: 'education', lat: 25.0592, lng: 121.4932, rating: 4.3, vicinity: '新北市三重區重安街70號' },
-                    // 餐飲
-                    { name: '今大魯肉飯', category: 'food', lat: 25.0642, lng: 121.4910, rating: 4.5, vicinity: '新北市三重區大仁街40號' },
-                    { name: '五燈獎豬腳魯肉飯', category: 'food', lat: 25.0655, lng: 121.4945, rating: 4.1, vicinity: '新北市三重區自強路一段119號' },
-                    { name: '店小二魯肉飯', category: 'food', lat: 25.0668, lng: 121.4972, rating: 4.3, vicinity: '新北市三重區大同北路27號' },
-                    { name: '星巴克 三重重陽門市', category: 'food', lat: 25.0612, lng: 121.4918, rating: 4.2, vicinity: '新北市三重區重新路三段' },
-                    { name: '稅捐處豆花', category: 'food', lat: 25.0618, lng: 121.4868, rating: 4.4, vicinity: '新北市三重區重陽路一段' },
-                    { name: '朱記花枝羹米粉炒', category: 'food', lat: 25.0622, lng: 121.4971, rating: 4.3, vicinity: '新北市三重區正義北路51號' },
-                    { name: '雲林鍋貼', category: 'food', lat: 25.0609, lng: 121.4926, rating: 4.4, vicinity: '新北市三重區重新路三段97號' },
-                    { name: '知高飯', category: 'food', lat: 25.0649, lng: 121.4895, rating: 4.2, vicinity: '新北市三重區溪尾街' }
-                ];
-
-                state.places = realPlaces.map((p, idx) => ({
-                    id: `real-${idx}`,
-                    ...p,
-                    distance: Math.round(calculateDistance(center.lat, center.lng, p.lat, p.lng))
-                }))
-                .filter(p => p.distance <= RADIUS_METERS)
-                .sort((a, b) => a.distance - b.distance);
-                return;
-            }
-
-            // 若使用者點擊到其他縣市，則自動動態生成隨機模擬點
-            const mockNames = {
-                transport: ['捷運站 1號出口', '公車站牌', 'Ubike 租賃站', '轉運站', '捷運站 2號出口'],
-                food: ['巷口牛肉麵', '星光咖啡廳', '日式拉麵屋', '健康輕食便當', '在地早午餐', '夜市美食攤', '手工水餃店', '泰式料理'],
-                medical: ['聯合醫院', '康健藥局', '微笑牙醫診所', '家庭醫學科診所', '小兒科診所'],
-                shopping: ['全聯福利中心', '7-ELEVEN 便利商店', '全家便利商店', '傳統早市', '寶雅生活館', '家樂福超市'],
-                education: ['市立國民小學', '市立高級中學', '社區圖書館', '文教補習班', '公立幼兒園']
-            };
-
-            const places = [];
-            Object.keys(CATEGORIES).forEach(catKey => {
-                const count = Math.floor(Math.random() * 6) + (catKey === 'food' ? 6 : 3);
-                const names = mockNames[catKey];
-
-                for (let i = 0; i < count; i++) {
-                    const r = Math.sqrt(Math.random()) * RADIUS_METERS;
-                    const theta = Math.random() * 2 * Math.PI;
-                    const dy = (r * Math.sin(theta)) / 111320;
-                    const dx = (r * Math.cos(theta)) / (111320 * Math.cos(center.lat * Math.PI / 180));
-
-                    const baseName = names[i % names.length];
-                    places.push({
-                        id: `${catKey}-${i}`,
-                        name: `${baseName} (${i + 1})`,
-                        category: catKey,
-                        lat: center.lat + dy,
-                        lng: center.lng + dx,
-                        distance: Math.round(r),
-                        rating: (3.8 + Math.random() * 1.2).toFixed(1),
-                        vicinity: `距離中心點約 ${Math.round(r)} 公尺`
-                    });
-                }
-            });
-
-            state.places = places.sort((a, b) => a.distance - b.distance);
-        }
-
-        // --- 繪製地圖標記與 1.5km 半徑圈 ---
-        function renderMapOverlays(center) {
-            const rings = [
-                { radius: 500, label: '500m (約6分)', color: '#10b981', fillOpacity: 0.06, dash: '5, 5' },
-                { radius: 1000, label: '1km (約12分)', color: '#f59e0b', fillOpacity: 0.04, dash: '5, 5' },
-                { radius: 1500, label: '1.5km (約18分)', color: '#3b82f6', fillOpacity: 0.05, dash: null }
+            const configs = [
+                { r: r3, color: '#0d9488', fillOpacity: 0.04, dashArray: null, text: `${kmText} 公里`, border: '#0d9488', textColor: '#0f766e' },
+                { r: r2, color: '#f59e0b', fillOpacity: 0.04, dashArray: '6, 6', text: `${r2}m`, border: '#f59e0b', textColor: '#d97706' },
+                { r: r1, color: '#10b981', fillOpacity: 0.06, dashArray: '6, 6', text: `${r1}m`, border: '#10b981', textColor: '#059669' }
             ];
 
-            if (state.mode === 'google' && googleMap) {
-                // 清除舊圖層
-                googleCircles.forEach(c => c.setMap(null));
-                googleCircles = [];
-                googleMarkers.forEach(m => m.setMap(null));
-                googleMarkers = [];
-                googleMarkersById = {};
+            configs.forEach(cfg => {
+                const circle = L.circle([currentCoords.lat, currentCoords.lng], {
+                    radius: cfg.r,
+                    color: cfg.color,
+                    weight: cfg.r === r3 ? 2.5 : 1.5,
+                    dashArray: cfg.dashArray,
+                    fillColor: cfg.color,
+                    fillOpacity: cfg.fillOpacity
+                }).addTo(map);
+                circleLayers.push(circle);
 
-                // 畫 500m / 1km / 1.5km 同心圓
-                rings.forEach(ring => {
-                    const circle = new google.maps.Circle({
-                        strokeColor: ring.color,
-                        strokeOpacity: ring.radius === 1500 ? 0.85 : 0.6,
-                        strokeWeight: ring.radius === 1500 ? 2 : 1.5,
-                        fillColor: ring.color,
-                        fillOpacity: ring.fillOpacity,
-                        map: googleMap,
-                        center: center,
-                        radius: ring.radius,
-                        clickable: false
-                    });
-                    googleCircles.push(circle);
+                // 在圓圈正上方加入膠囊標籤 (1 度緯度約 111320 公尺)
+                const latOffset = cfg.r / 111320;
+                const labelIcon = L.divIcon({
+                    className: 'radar-label-icon',
+                    html: `<div class="radar-pill" style="border: 1.5px solid ${cfg.border}; color: ${cfg.textColor};">${cfg.text}</div>`,
+                    iconSize: [0, 0]
                 });
-
-                // 中心點標記
-                const centerMarker = new google.maps.Marker({
-                    position: center,
-                    map: googleMap,
-                    title: '分析中心點'
-                });
-                googleMarkers.push(centerMarker);
-
-                // 各設施標記
-                state.places.forEach(p => {
-                    if (state.activeFilter !== 'all' && p.category !== state.activeFilter) return;
-                    const cat = CATEGORIES[p.category];
-                    const marker = new google.maps.Marker({
-                        position: { lat: p.lat, lng: p.lng },
-                        map: googleMap,
-                        title: `${p.name} (${p.distance}m)`,
-                        icon: {
-                            path: google.maps.SymbolPath.CIRCLE,
-                            scale: 8,
-                            fillColor: cat.color,
-                            fillOpacity: 0.95,
-                            strokeWeight: 2,
-                            strokeColor: '#ffffff'
-                        }
-                    });
-                    const walkMin = Math.max(1, Math.round(p.distance / 80));
-                    marker.addListener('click', () => {
-                        googleInfoWindow.setContent(`
-                            <div style="font-size:13px; padding:2px 4px; font-family:'Noto Sans TC',sans-serif;">
-                                <div style="font-weight:bold; color:${cat.color}; font-size:11px; margin-bottom:2px;">[${cat.label}]</div>
-                                <div style="font-weight:bold; color:#1e293b;">${p.name}</div>
-                                <div style="color:#64748b; font-size:12px; margin-top:4px;">
-                                    距離：<strong>${p.distance}m</strong>（步行約 ${walkMin} 分）<br/>
-                                    ${p.rating ? `評分：⭐ ${p.rating}` : ''}
-                                </div>
-                            </div>
-                        `);
-                        googleInfoWindow.open(googleMap, marker);
-                    });
-                    googleMarkers.push(marker);
-                    googleMarkersById[p.id] = marker;
-                });
-
-            } else if (leafletMap && leafletLayerGroup) {
-                leafletLayerGroup.clearLayers();
-                leafletMarkersById = {};
-
-                // 畫 500m / 1km / 1.5km 同心圓與距離標籤
-                rings.forEach(ring => {
-                    L.circle([center.lat, center.lng], {
-                        color: ring.color,
-                        weight: ring.radius === 1500 ? 2 : 1.5,
-                        dashArray: ring.dash,
-                        fillColor: ring.color,
-                        fillOpacity: ring.fillOpacity,
-                        radius: ring.radius,
-                        interactive: false
-                    }).addTo(leafletLayerGroup);
-
-                    // 在圓圈正上方加上距離標籤
-                    const labelLat = center.lat + (ring.radius / 111320);
-                    L.marker([labelLat, center.lng], {
-                        interactive: false,
-                        icon: L.divIcon({
-                            className: '',
-                            html: `<div class="distance-label" style="color:${ring.color}; border-color:${ring.color};">${ring.label}</div>`,
-                            iconSize: [80, 20],
-                            iconAnchor: [40, 10]
-                        })
-                    }).addTo(leafletLayerGroup);
-                });
-
-                // 中心點標記
-                L.marker([center.lat, center.lng])
-                    .bindPopup('<strong>📍 分析中心點</strong>')
-                    .addTo(leafletLayerGroup);
-
-                // 各設施標記
-                state.places.forEach(p => {
-                    if (state.activeFilter !== 'all' && p.category !== state.activeFilter) return;
-                    const cat = CATEGORIES[p.category];
-                    const walkMin = Math.max(1, Math.round(p.distance / 80));
-                    const marker = L.circleMarker([p.lat, p.lng], {
-                        radius: 7,
-                        fillColor: cat.color,
-                        color: '#ffffff',
-                        weight: 2,
-                        opacity: 1,
-                        fillOpacity: 0.95
-                    })
-                    .bindPopup(`
-                        <div style="font-size:13px; font-family:'Noto Sans TC',sans-serif;">
-                            <div style="font-weight:bold; color:${cat.color}; font-size:11px;">[${cat.label}]</div>
-                            <div style="font-weight:bold; color:#1e293b; margin:2px 0;">${p.name}</div>
-                            <div style="color:#64748b; font-size:12px;">
-                                距離：<strong>${p.distance}m</strong>（步行約 ${walkMin} 分）<br/>
-                                評分：${p.rating ? '⭐ ' + p.rating : '無'}
-                            </div>
-                        </div>
-                    `)
-                    .addTo(leafletLayerGroup);
-                    leafletMarkersById[p.id] = marker;
-                });
-            }
-        }
-
-        // --- 計算分數並更新雷達圖與距離分佈圖 ---
-        function calculateAndRenderScores() {
-            const counts = {};
-            const scores = {};
-            const maxExpected = { transport: 8, food: 12, medical: 6, shopping: 8, education: 6 };
-
-            let totalScore = 0;
-            const categoryKeys = Object.keys(CATEGORIES);
-
-            categoryKeys.forEach(key => {
-                const count = state.places.filter(p => p.category === key).length;
-                counts[key] = count;
-                // 換算 0-100 分，超過預期上限則給滿分
-                const score = Math.min(100, Math.round((count / maxExpected[key]) * 100));
-                scores[key] = score;
-                totalScore += score;
+                const label = L.marker([currentCoords.lat + latOffset, currentCoords.lng], {
+                    icon: labelIcon,
+                    interactive: false
+                }).addTo(map);
+                labelLayers.push(label);
             });
 
-            const finalScore = Math.round(totalScore / categoryKeys.length);
-
-            // 更新總分 UI
-            document.getElementById('total-score').textContent = finalScore;
-            const badge = document.getElementById('score-badge');
-            let summary = '';
-
-            if (finalScore >= 85) {
-                badge.textContent = '機能極佳';
-                badge.className = 'inline-block mt-1 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-700';
-                summary = '此區域 1.5 公里內生活機能非常完善！交通、餐飲與採買選擇極多，屬於高度便利的蛋黃生活圈。';
-            } else if (finalScore >= 65) {
-                badge.textContent = '機能良好';
-                badge.className = 'inline-block mt-1 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-700';
-                summary = '周邊生活機能良好，日常所需的超商、餐飲與基礎醫療皆在合理步行或短程車距內。';
-            } else {
-                badge.textContent = '發展中 / 寧靜區';
-                badge.className = 'inline-block mt-1 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-700';
-                summary = '周邊商業設施相對較少，環境較為寧靜，適合偏好低密度住宅或自備交通工具的族群。';
-            }
-            document.getElementById('analysis-summary').textContent = summary;
-
-            // 更新雷達圖
-            radarChart.data.datasets[0].data = categoryKeys.map(k => scores[k]);
-            radarChart.update();
-
-            // 更新距離分佈圖 (500m / 1km / 1.5km)
-            if (distanceChart) {
-                const d500 = state.places.filter(p => p.distance <= 500).length;
-                const d1000 = state.places.filter(p => p.distance > 500 && p.distance <= 1000).length;
-                const d1500 = state.places.filter(p => p.distance > 1000).length;
-                distanceChart.data.datasets[0].data = [d500, d1000, d1500];
-                distanceChart.update();
-            }
-
-            // 更新分類統計小卡片
-            const statsContainer = document.getElementById('category-stats');
-            statsContainer.innerHTML = categoryKeys.map(key => {
-                const cat = CATEGORIES[key];
-                return `
-                    <div class="bg-white rounded-xl p-3 border border-slate-200 shadow-sm flex flex-col gap-1">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs font-semibold text-slate-500">${cat.label}</span>
-                            <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${cat.color}"></span>
-                        </div>
-                        <div class="flex items-baseline justify-between mt-1">
-                            <span class="text-xl font-bold text-slate-800">${counts[key]}</span>
-                            <span class="text-xs font-medium text-slate-400">${scores[key]}分</span>
-                        </div>
-                    </div>
-                `;
-            }).join('');
+            // 自動縮放地圖至最適合檢視外圈
+            map.fitBounds(circleLayers[0].getBounds(), { padding: [24, 24] });
         }
 
-        // --- 渲染設施清單 ---
-        function filterPlaces(category) {
-            state.activeFilter = category;
-            document.querySelectorAll('.filter-btn').forEach(btn => {
-                if (btn.dataset.cat === category) {
-                    btn.className = 'filter-btn active px-3 py-1 rounded-full text-xs font-medium bg-blue-600 text-white whitespace-nowrap transition-colors';
-                } else {
-                    btn.className = 'filter-btn px-3 py-1 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 whitespace-nowrap transition-colors';
-                }
-            });
-            renderPlacesList();
-            renderMapOverlays(state.center);
-        }
-
-        function renderPlacesList() {
-            const listEl = document.getElementById('places-list');
-            const filtered = state.activeFilter === 'all' 
-                ? state.places 
-                : state.places.filter(p => p.category === state.activeFilter);
-
-            document.getElementById('places-count').textContent = `${filtered.length} 筆資料`;
-
-            if (filtered.length === 0) {
-                listEl.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-400 text-sm">此分類在 1.5 公里內無資料</td></tr>`;
-                return;
-            }
-
-            listEl.innerHTML = filtered.map(p => {
-                const cat = CATEGORIES[p.category];
-                const walkMin = Math.max(1, Math.round(p.distance / 80));
-                const gmapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name)}&query_place_id=${p.id.startsWith('ChIJ') ? p.id : ''}`;
-                return `
-                    <tr class="hover:bg-blue-50/40 transition-colors cursor-pointer" onclick="focusPlace('${p.id}', ${p.lat}, ${p.lng})">
-                        <td class="py-3 px-4 md:px-6 whitespace-nowrap">
-                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold text-white" style="background-color: ${cat.color}">
-                                ${cat.label}
-                            </span>
-                        </td>
-                        <td class="py-3 px-4">
-                            <p class="font-semibold text-slate-800">${p.name}</p>
-                            <p class="text-xs text-slate-400 mt-0.5">${p.vicinity}</p>
-                        </td>
-                        <td class="py-3 px-4 whitespace-nowrap font-bold text-slate-700">
-                            ${p.distance} m
-                        </td>
-                        <td class="py-3 px-4 whitespace-nowrap text-slate-500 hidden sm:table-cell">
-                            約 ${walkMin} 分鐘
-                        </td>
-                        <td class="py-3 px-4 whitespace-nowrap text-center">
-                            ${p.rating ? `<span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-amber-50 text-amber-600 text-xs font-semibold border border-amber-200/60">★ ${p.rating}</span>` : '<span class="text-xs text-slate-300">--</span>'}
-                        </td>
-                        <td class="py-3 px-4 md:px-6 whitespace-nowrap text-right">
-                            <a href="${gmapUrl}" target="_blank" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors">
-                                Google 地圖
-                                <i data-lucide="external-link" class="w-3 h-3"></i>
-                            </a>
-                        </td>
-                    </tr>
-                `;
-            }).join('');
-            lucide.createIcons();
-        }
-
-        function focusPlace(id, lat, lng) {
-            // 平滑捲動回到上方地圖
-            document.getElementById('map-container').scrollIntoView({ behavior: 'smooth', block: 'center' });
-
-            if (state.mode === 'google' && googleMap) {
-                googleMap.panTo({ lat, lng });
-                googleMap.setZoom(16);
-                const marker = googleMarkersById[id];
-                if (marker) {
-                    google.maps.event.trigger(marker, 'click');
-                }
-            } else if (leafletMap) {
-                leafletMap.setView([lat, lng], 16);
-                const marker = leafletMarkersById[id];
-                if (marker) {
-                    setTimeout(() => marker.openPopup(), 250);
-                }
-            }
-        }
-
-        // --- 初始化 Chart.js 雷達圖 ---
-        function initRadarChart() {
+        /**
+         * 初始化 Chart.js 雷達圖
+         */
+        function initRadarChart(values) {
             const ctx = document.getElementById('radarChart').getContext('2d');
-            const labels = Object.values(CATEGORIES).map(c => c.label);
-
-            radarChart = new Chart(ctx, {
+            if (radarChartInstance) {
+                radarChartInstance.destroy();
+            }
+            radarChartInstance = new Chart(ctx, {
                 type: 'radar',
                 data: {
-                    labels: labels,
+                    labels: ['交通運輸', '醫療診所', '超市採買', '餐飲美食', '學校教育', '公園綠地'],
                     datasets: [{
-                        label: '機能分數',
-                        data: [0, 0, 0, 0, 0],
-                        fill: true,
-                        backgroundColor: 'rgba(59, 130, 246, 0.2)',
-                        borderColor: 'rgb(59, 130, 246)',
-                        pointBackgroundColor: 'rgb(59, 130, 246)',
-                        pointBorderColor: '#fff',
-                        pointHoverBackgroundColor: '#fff',
-                        pointHoverBorderColor: 'rgb(59, 130, 246)'
+                        label: '生活機能評分',
+                        data: values,
+                        backgroundColor: 'rgba(13, 148, 136, 0.2)',
+                        borderColor: '#0d9488',
+                        borderWidth: 2.5,
+                        pointBackgroundColor: '#0d9488',
+                        pointBorderColor: '#ffffff',
+                        pointBorderWidth: 1.5,
+                        pointRadius: 4
                     }]
                 },
                 options: {
@@ -974,84 +394,292 @@
                             min: 0,
                             max: 100,
                             ticks: {
-                                stepSize: 20,
-                                display: false
+                                display: false,
+                                stepSize: 20
+                            },
+                            grid: {
+                                color: '#e2e8f0'
+                            },
+                            angleLines: {
+                                color: '#cbd5e1'
                             },
                             pointLabels: {
                                 font: {
-                                    size: 12,
-                                    family: "'Noto Sans TC', sans-serif",
-                                    weight: 'bold'
+                                    size: 13,
+                                    weight: '600',
+                                    family: 'Inter, sans-serif'
                                 },
-                                color: '#475569'
+                                color: '#334155'
                             }
                         }
                     },
                     plugins: {
-                        legend: { display: false }
-                    }
-                }
-            });
-        }
-
-        // --- 初始化 Chart.js 距離分佈長條圖 ---
-        function initDistanceChart() {
-            const ctx = document.getElementById('distanceChart').getContext('2d');
-            distanceChart = new Chart(ctx, {
-                type: 'bar',
-                data: {
-                    labels: ['500m 內 (核心生活圈)', '500m - 1km (舒適步行圈)', '1km - 1.5km (延伸生活圈)'],
-                    datasets: [{
-                        label: '設施數量',
-                        data: [0, 0, 0],
-                        backgroundColor: [
-                            'rgba(16, 185, 129, 0.8)',
-                            'rgba(245, 158, 11, 0.8)',
-                            'rgba(59, 130, 246, 0.8)'
-                        ],
-                        borderRadius: 8,
-                        barThickness: 36
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            ticks: { stepSize: 5, color: '#64748b' },
-                            grid: { color: '#f1f5f9' }
-                        },
-                        x: {
-                            ticks: {
-                                color: '#475569',
-                                font: { family: "'Noto Sans TC', sans-serif", size: 12 }
-                            },
-                            grid: { display: false }
+                        legend: {
+                            display: false
                         }
-                    },
-                    plugins: {
-                        legend: { display: false }
                     }
                 }
             });
         }
 
-        // --- 計算兩點直線距離 (Haversine 公式，單位：公尺) ---
-        function calculateDistance(lat1, lon1, lat2, lon2) {
-            const R = 6371e3; // 地球半徑 (公尺)
-            const φ1 = lat1 * Math.PI / 180;
-            const φ2 = lat2 * Math.PI / 180;
-            const Δφ = (lat2 - lat1) * Math.PI / 180;
-            const Δλ = (lon2 - lon1) * Math.PI / 180;
-
-            const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
-                      Math.cos(φ1) * Math.cos(φ2) *
-                      Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
-            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-
-            return R * c;
+        /**
+         * 取得 GPS 並執行探索
+         */
+        async function locateAndExplore() {
+            hideStatus();
+            showLoading('正在取得您的 GPS 位置...');
+            try {
+                const pos = await getCurrentPosition();
+                currentCoords = pos;
+                updateMapCenterAndCircles();
+                await fetchAndRender();
+            } catch (err) {
+                hideLoading();
+                showStatus(err.message, 'error');
+            }
         }
+
+        function getCurrentPosition() {
+            return new Promise((resolve, reject) => {
+                if (!navigator.geolocation) {
+                    reject(new Error('您的瀏覽器不支援地理定位功能。'));
+                    return;
+                }
+                navigator.geolocation.getCurrentPosition(
+                    (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+                    (e) => reject(new Error('無法取得定位權限，您也可以直接點擊地圖上任意位置進行探索。')),
+                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+                );
+            });
+        }
+
+        /**
+         * 呼叫 Cloudflare Worker 並更新地圖與卡片
+         */
+        async function fetchAndRender() {
+            const radius = Number(radiusSelect.value);
+            showLoading(`正在分析半徑 ${(radius / 1000).toFixed(1)} 公里內資料...`);
+            analyzeBtn.disabled = true;
+
+            try {
+                const url = new URL(WORKER_URL);
+                url.searchParams.append('lat', currentCoords.lat);
+                url.searchParams.append('lng', currentCoords.lng);
+                url.searchParams.append('radius', radius);
+
+                const response = await fetch(url.toString(), {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json, text/plain, */*' }
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Worker 回應錯誤 (HTTP ${response.status})`);
+                }
+
+                const contentType = response.headers.get('content-type') || '';
+                const data = contentType.includes('application/json')
+                    ? await response.json()
+                    : JSON.parse(await response.text());
+
+                workerStatusText.textContent = 'Worker 已連線';
+                workerStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-500 ml-0.5';
+
+                rawJsonDisplay.textContent = JSON.stringify(data, null, 2);
+                renderDataOnMapAndUI(data);
+            } catch (err) {
+                workerStatusText.textContent = '連線異常';
+                workerStatusDot.className = 'w-2 h-2 rounded-full bg-red-500 ml-0.5';
+                showStatus(`${err.message}（請確認 Worker 狀態與 CORS 設定）`, 'error');
+            } finally {
+                hideLoading();
+                analyzeBtn.disabled = false;
+            }
+        }
+
+        /**
+         * 將 Worker 回傳的資料繪製到地圖標記、雷達圖與明細清單
+         */
+        function renderDataOnMapAndUI(data) {
+            poiLayerGroup.clearLayers();
+            structuredResult.innerHTML = '';
+
+            // 定義 6 大生活機能類別
+            const categories = {
+                transit: { label: '交通運輸', color: '#0ea5e9', items: [] },
+                medical: { label: '醫療診所', color: '#f43f5e', items: [] },
+                shopping: { label: '超市採買', color: '#8b5cf6', items: [] },
+                food: { label: '餐飲美食', color: '#f59e0b', items: [] },
+                school: { label: '學校教育', color: '#6366f1', items: [] },
+                park: { label: '公園綠地', color: '#10b981', items: [] }
+            };
+
+            const extractArray = (obj, keys) => {
+                for (const k of keys) {
+                    if (Array.isArray(obj[k])) return obj[k];
+                }
+                return null;
+            };
+
+            const transArr = extractArray(data, ['transit', 'transport', '交通運輸', '交通', 'stations', 'mrt', 'bus']);
+            const medArr = extractArray(data, ['medical', 'hospital', 'clinic', '醫療診所', '醫療', 'pharmacy']);
+            const shopArr = extractArray(data, ['shopping', 'supermarket', 'convenience_store', '超市採買', '採買', 'store']);
+            const foodArr = extractArray(data, ['restaurants', 'food', '餐飲美食', '美食', 'dining', 'cafe']);
+            const schArr = extractArray(data, ['school', 'schools', 'education', '學校教育', '學校']);
+            const parkArr = extractArray(data, ['park', 'parks', '公園綠地', '公園']);
+
+            if (transArr || medArr || shopArr || foodArr || schArr || parkArr) {
+                if (transArr) categories.transit.items = transArr;
+                if (medArr) categories.medical.items = medArr;
+                if (shopArr) categories.shopping.items = shopArr;
+                if (foodArr) categories.food.items = foodArr;
+                if (schArr) categories.school.items = schArr;
+                if (parkArr) categories.park.items = parkArr;
+            } else {
+                // 若為扁平陣列或單層物件，嘗試依 types 自動歸類
+                const allItems = Array.isArray(data) ? data : (data.results || data.places || []);
+                if (Array.isArray(allItems)) {
+                    allItems.forEach(item => {
+                        const types = (item.types || []).join(' ').toLowerCase();
+                        const name = (item.name || item.title || '').toLowerCase();
+                        const text = `${types} ${name}`;
+                        if (text.includes('transit') || text.includes('station') || text.includes('bus') || text.includes('subway') || text.includes('捷運') || text.includes('公車')) {
+                            categories.transit.items.push(item);
+                        } else if (text.includes('hospital') || text.includes('clinic') || text.includes('doctor') || text.includes('pharmacy') || text.includes('醫院') || text.includes('診所') || text.includes('藥局')) {
+                            categories.medical.items.push(item);
+                        } else if (text.includes('supermarket') || text.includes('convenience') || text.includes('grocery') || text.includes('store') || text.includes('超市') || text.includes('全聯') || text.includes('7-eleven') || text.includes('全家')) {
+                            categories.shopping.items.push(item);
+                        } else if (text.includes('school') || text.includes('university') || text.includes('kindergarten') || text.includes('國小') || text.includes('國中') || text.includes('學校')) {
+                            categories.school.items.push(item);
+                        } else if (text.includes('park') || text.includes('公園') || text.includes('綠地')) {
+                            categories.park.items.push(item);
+                        } else {
+                            categories.food.items.push(item);
+                        }
+                    });
+                }
+            }
+
+            let totalCount = 0;
+
+            Object.values(categories).forEach(cat => {
+                totalCount += cat.items.length;
+
+                // 在地圖上繪製彩色圓點
+                cat.items.forEach(item => {
+                    const lat = item.lat ?? item.latitude ?? item.geometry?.location?.lat ?? item.location?.latitude;
+                    const lng = item.lng ?? item.lon ?? item.longitude ?? item.geometry?.location?.lng ?? item.location?.longitude;
+                    const name = item.name || item.title || item.displayName?.text || '未命名地點';
+
+                    if (typeof lat === 'number' && typeof lng === 'number') {
+                        L.circleMarker([lat, lng], {
+                            radius: 7,
+                            fillColor: cat.color,
+                            color: '#ffffff',
+                            weight: 2,
+                            opacity: 1,
+                            fillOpacity: 0.95
+                        })
+                        .bindPopup(`<div class="text-xs font-sans"><strong>${escapeHtml(name)}</strong><br><span style="color:${cat.color}">● ${cat.label}</span></div>`)
+                        .addTo(poiLayerGroup);
+                    }
+                });
+
+                // 在下方渲染明細清單
+                if (cat.items.length > 0) {
+                    const block = document.createElement('div');
+                    block.className = 'space-y-2';
+                    block.innerHTML = `
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center space-x-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full" style="background:${cat.color}"></span>
+                            <span>${cat.label} (${cat.items.length})</span>
+                        </h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            ${cat.items.map(item => {
+                                const name = item.name || item.title || item.displayName?.text || '未命名地點';
+                                const addr = item.vicinity || item.formatted_address || item.address || '';
+                                const rating = item.rating ? `⭐ ${item.rating}` : '';
+                                return `
+                                    <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
+                                        <div class="flex items-start justify-between gap-2">
+                                            <span class="text-sm font-semibold text-slate-800">${escapeHtml(name)}</span>
+                                            ${rating ? `<span class="text-xs font-medium text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full flex-shrink-0">${rating}</span>` : ''}
+                                        </div>
+                                        ${addr ? `<p class="text-xs text-slate-500 mt-1 line-clamp-1">${escapeHtml(addr)}</p>` : ''}
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    `;
+                    structuredResult.appendChild(block);
+                }
+            });
+
+            // 計算雷達圖分數 (單類滿分 100，每筆給 15 分，或優先採用 Worker 回傳的 score)
+            const scores = [
+                Math.min(100, categories.transit.items.length * 15),
+                Math.min(100, categories.medical.items.length * 15),
+                Math.min(100, categories.shopping.items.length * 15),
+                Math.min(100, categories.food.items.length * 15),
+                Math.min(100, categories.school.items.length * 15),
+                Math.min(100, categories.park.items.length * 15)
+            ];
+            const computedTotal = data.score ?? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+
+            totalScoreEl.textContent = computedTotal;
+            if (computedTotal >= 85) {
+                scoreBadgeEl.textContent = '生活機能極佳';
+            } else if (computedTotal >= 60) {
+                scoreBadgeEl.textContent = '生活機能良好';
+            } else {
+                scoreBadgeEl.textContent = '基礎生活機能';
+            }
+
+            initRadarChart(scores);
+        }
+
+        function showLoading(text) {
+            loadingText.textContent = text;
+            mapLoading.classList.remove('hidden');
+        }
+
+        function hideLoading() {
+            mapLoading.classList.add('hidden');
+        }
+
+        function showStatus(message, type = 'info') {
+            const banner = document.getElementById('statusBanner');
+            const msgEl = document.getElementById('statusMessage');
+            banner.className = 'rounded-2xl p-3.5 border flex items-start space-x-2.5 text-sm';
+            if (type === 'error') {
+                banner.classList.add('bg-red-50', 'border-red-200', 'text-red-700');
+            } else {
+                banner.classList.add('bg-tealbrand-50', 'border-tealbrand-200', 'text-tealbrand-700');
+            }
+            msgEl.textContent = message;
+            banner.classList.remove('hidden');
+        }
+
+        function hideStatus() {
+            document.getElementById('statusBanner').classList.add('hidden');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // 切換半徑自動重繪圈圈並重新向 Worker 請求
+        radiusSelect.addEventListener('change', () => {
+            updateMapCenterAndCircles();
+            fetchAndRender();
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initMap();
+        });
     </script>
 </body>
 </html>

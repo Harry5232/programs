@@ -386,8 +386,10 @@
             const rText = formatRadiusText(currentRadius);
             document.getElementById('header-subtitle').textContent = `半徑 ${rText}・觀光景點・美食・交通`;
 
-            if (leafletMap) {
-                leafletMap.setView([state.center.lat, state.center.lng], getZoomForRadius(currentRadius));
+            // 確保中心點座標有效，避免切換半徑時定位偏移或發生錯誤
+            if (leafletMap && state.center && typeof state.center.lat === 'number' && typeof state.center.lng === 'number') {
+                leafletMap.stop();
+                leafletMap.setView([state.center.lat, state.center.lng], getZoomForRadius(currentRadius), { animate: false });
             }
             showToast(`已將探索半徑調整為 ${rText}`, 'info');
             runAnalysis(state.center);
@@ -477,18 +479,18 @@
                 if (data.error) throw new Error(data.error);
 
                 if (Array.isArray(data.results)) {
-                    data.results.forEach(place => {
-                        const placeId = place.id || place.place_id;
-                        const pLat = place.lat ?? place.geometry?.location?.lat;
-                        const pLng = place.lng ?? place.geometry?.location?.lng;
+                    data.results.forEach((place, idx) => {
+                        const placeId = place.id || place.place_id || `${catKey}-${idx}`;
+                        const pLat = parseFloat(place.lat ?? place.geometry?.location?.lat);
+                        const pLng = parseFloat(place.lng ?? place.geometry?.location?.lng);
 
-                        if (placeId && !seenIds.has(placeId) && typeof pLat === 'number' && typeof pLng === 'number') {
+                        if (!seenIds.has(placeId) && !isNaN(pLat) && !isNaN(pLng)) {
                             seenIds.add(placeId);
                             const dist = Math.round(calculateDistance(center.lat, center.lng, pLat, pLng));
                             if (dist <= currentRadius) {
                                 allResults.push({
                                     id: placeId,
-                                    name: place.name,
+                                    name: place.name || '未命名地點',
                                     lat: pLat,
                                     lng: pLng,
                                     rating: place.rating || null,
@@ -503,6 +505,9 @@
             });
 
             await Promise.all(requests);
+            if (allResults.length === 0) {
+                throw new Error('Worker 回傳 0 筆資料');
+            }
             state.places = allResults.sort((a, b) => a.distance - b.distance);
         }
 

@@ -324,6 +324,33 @@
 
     </main>
 
+    <!-- 關於我區塊 -->
+    <footer class="max-w-5xl w-full mx-auto px-4 sm:px-6 pb-12">
+        <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 flex flex-col sm:flex-row items-center sm:items-start gap-6 sm:gap-8">
+            <!-- 開發者大頭照 -->
+            <div class="shrink-0">
+                <img src="author.jpg" alt="開發者大頭照" onerror="this.onerror=null;this.src='https://placehold.co/160x160/f1f5f9/64748b?text=Author';"
+                     class="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl object-cover object-top shadow-md border-4 border-slate-50">
+            </div>
+            
+            <!-- 自我介紹內容 -->
+            <div class="flex-1 text-center sm:text-left">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold mb-3">
+                    <span>👋</span> 關於我
+                </div>
+                <p class="text-slate-600 text-sm sm:text-base leading-relaxed mb-3">
+                    你好，我是一個喜歡用程式碼解決日常小麻煩的開發者。這個網頁收集了各種提升生活品質的實用小工具，免費分享給每一個需要的人。
+                </p>
+                <p class="text-slate-600 text-sm sm:text-base leading-relaxed mb-5">
+                    如果你覺得這裡的工具很實用，歡迎點擊下方連結打賞支持，請我喝杯飲料，讓我更有動力開發下一個好用工具！
+                </p>
+                <a href="https://buymeacoffee.com/harry5232" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white font-semibold text-sm shadow-md shadow-amber-200 hover:shadow-lg hover:brightness-105 active:scale-[0.98] transition-all">
+                    <span>🧋</span> 請我喝杯飲料
+                </a>
+            </div>
+        </div>
+    </footer>
+
     <!-- 結果彈窗 (Custom Modal) -->
     <div id="result-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
         <div class="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl transform transition-all scale-95 opacity-0" id="result-modal-content">

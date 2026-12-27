@@ -1,23 +1,16 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-Hant">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>中國暗棋 - 單人 AI / QR Code 雙人連線對戰</title>
-    <!-- Tailwind CSS -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>中國暗棋 (Chinese Dark Chess)</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- QRCode.js for generating invite QR codes -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <!-- Google Fonts: Noto Serif TC for traditional chess aesthetic -->
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet">
     <style>
         body {
-            font-family: 'Noto Sans TC', sans-serif;
-            background: radial-gradient(circle at center, #3b2618 0%, #1c1008 100%);
-            color: #f3e8d6;
-            overscroll-behavior: none;
-            user-select: none;
-            -webkit-tap-highlight-color: transparent;
+            background: radial-gradient(circle at top, #2c1b12 0%, #160c07 100%);
+            color: #fef3c7;
         }
         .font-chess {
             font-family: 'Noto Serif TC', serif;
@@ -256,99 +249,149 @@
 
             <!-- Controls below board -->
             <div class="flex flex-wrap items-center justify-center gap-2 mt-1">
-                <button id="restartGameBtn" class="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-amber-950 font-bold text-sm shadow transition">
-                    重新開局
+                <button id="restartGameBtn" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-amber-950 font-bold text-sm shadow transition flex items-center gap-1.5">
+                    <span>🔄</span> 重新開局
                 </button>
-                <button id="showQrDuringGameBtn" class="hidden px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm shadow transition">
-                    顯示 QR Code
+                <button id="showQrDuringGameBtn" class="hidden px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm shadow transition flex items-center gap-1.5">
+                    <span>📱</span> 顯示邀請 QR Code
                 </button>
             </div>
         </section>
-
-    </div>
-
-    <!-- Custom Toast Message -->
-    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-stone-900/95 border border-amber-500/60 text-amber-100 text-sm shadow-2xl pointer-events-none opacity-0 transition-opacity duration-300 z-50">
-        提示訊息
     </div>
 
     <!-- Rules Modal -->
-    <div id="rulesModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-        <div class="bg-amber-950 border-2 border-amber-600 rounded-2xl max-w-md w-full p-5 shadow-2xl text-amber-100">
-            <h3 class="text-xl font-chess font-bold text-amber-300 mb-3">台灣暗棋規則說明</h3>
-            <ul class="space-y-2 text-sm text-amber-100/90 leading-relaxed list-disc pl-5">
-                <li><strong>翻棋定色：</strong>開局 32 顆棋子背面朝上。第一位翻棋者，翻到哪種顏色即代表該顏色，另一位玩家則為另一色。</li>
-                <li><strong>大小順序：</strong>將(帥) &gt; 士(仕) &gt; 象(相) &gt; 車(俥) &gt; 馬(傌) &gt; 包(炮) &gt; 卒(兵)。</li>
-                <li><strong>特殊吃法：</strong>
-                    <ul class="list-circle pl-4 mt-1 text-amber-200/90">
-                        <li><strong>兵/卒</strong> 可以吃 <strong>帥/將</strong>，但 帥/將 <strong>不能</strong> 吃 兵/卒。</li>
-                        <li><strong>炮/包</strong> 必須<strong>隔一顆任意棋子</strong>（不論明暗、敵我）才能跳吃敵方棋子；平常移動與其他棋子相同（上下左右一格空位）。</li>
-                    </ul>
-                </li>
-                <li><strong>勝負判定：</strong>將對方的棋子全部吃光，或對方無子可動即獲勝。</li>
+    <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-amber-950 border border-amber-600/70 rounded-2xl max-w-md w-full p-6 shadow-2xl text-amber-100">
+            <h3 class="text-xl font-chess font-bold text-amber-200 mb-3 flex items-center gap-2">
+                <span>📜</span> 台灣暗棋規則說明
+            </h3>
+            <ul class="text-sm space-y-2 text-amber-200/90 leading-relaxed mb-5 list-disc pl-5">
+                <li><strong>翻棋定色：</strong>開局 32 顆棋子蓋住隨機排列，第一位翻棋的玩家決定紅黑顏色。</li>
+                <li><strong>棋力大小：</strong>帥(將) &gt; 仕(士) &gt; 相(象) &gt; 俥(車) &gt; 傌(馬) &gt; 炮(包) &gt; 兵(卒)。</li>
+                <li><strong>特殊吃法：</strong>兵(卒)可以吃帥(將)，但帥(將)不能吃兵(卒)。</li>
+                <li><strong>炮(包)規則：</strong>炮必須隔著任意一顆棋子（不分顏色、翻開與否）跳吃敵方已翻開的棋子。</li>
+                <li><strong>勝負判定：</strong>先吃光對方所有 16 顆棋子者獲勝。</li>
             </ul>
-            <button id="closeRulesBtn" class="mt-5 w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-amber-950 font-bold transition">
+            <button id="closeRulesBtn" class="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-amber-950 font-bold text-sm transition">
                 我知道了
             </button>
         </div>
     </div>
 
     <!-- Game Over Modal -->
-    <div id="gameOverModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-        <div class="bg-amber-950 border-2 border-amber-400 rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
+    <div id="gameOverModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-amber-950 border-2 border-amber-500 rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
             <div id="winnerEmoji" class="text-5xl mb-3">🏆</div>
-            <h3 id="winnerTitle" class="text-2xl font-chess font-black text-amber-200 mb-2">紅方獲勝！</h3>
-            <p id="winnerSubtitle" class="text-sm text-amber-300/80 mb-6">恭喜贏得這場精彩的對弈！</p>
-            <div class="flex gap-2">
-                <button id="playAgainBtn" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-amber-950 font-bold transition">
+            <h3 id="winnerTitle" class="text-2xl font-chess font-black text-amber-200 mb-1">紅方獲勝！</h3>
+            <p id="winnerSubtitle" class="text-sm text-amber-300/80 mb-6">恭喜您贏得這場對弈！</p>
+            <div class="flex flex-col gap-2">
+                <button id="playAgainBtn" class="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-amber-950 font-bold text-base shadow transition">
                     再玩一局
                 </button>
-                <button id="backMenuFromOverBtn" class="flex-1 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold transition">
+                <button id="backMenuFromOverBtn" class="w-full py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-sm font-medium transition">
                     返回大廳
                 </button>
             </div>
         </div>
     </div>
 
-    <!-- Firebase SDK & Game Logic -->
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, getDoc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-stone-900/95 border border-amber-500/50 text-amber-200 text-sm font-medium shadow-xl pointer-events-none opacity-0 transition-opacity duration-300 whitespace-nowrap">
+    </div>
 
+    <!-- Game Logic (Connected via Cloudflare Worker Proxy - No Firebase API Key Exposed) -->
+    <script>
         // ==========================================
-        // 1. Firebase Initialization (for QR Code Online Multiplayer)
+        // 1. Cloudflare Worker 代理設定 (已完全隱藏 Firebase API Key)
         // ==========================================
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'dark-chess-game-381b4';
-        const firebaseConfig = {
-            apiKey: "AIzaSyAkk79AXlifW5bgeNTuQfiYHHM8GmBpurQ",
-            authDomain: "dark-chess-game-381b4.firebaseapp.com",
-            projectId: "dark-chess-game-381b4",
-            storageBucket: "dark-chess-game-381b4.firebasestorage.app",
-            messagingSenderId: "35591907437",
-            appId: "1:35591907437:web:9a6670f6d76c39bfe47764"
-        };
-        let db = null;
-        let auth = null;
-        let currentUser = null;
-        let isFirebaseReady = false;
+        // 請將下方網址替換成您實際部署的 Cloudflare Worker 網址（結尾不要加斜線 /）
+        const WORKER_BASE_URL = "https://您的-worker-名稱.您的帳號.workers.dev";
 
-        async function initFirebase() {
-            try {
-                const app = initializeApp(firebaseConfig);
-                db = getFirestore(app);
-                auth = getAuth(app);
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
-                    currentUser = cred.user;
-                } else {
-                    const cred = await signInAnonymously(auth);
-                    currentUser = cred.user;
-                }
-                isFirebaseReady = true;
-            } catch (err) {
-                console.warn("Firebase init failed or not configured. Single player mode works normally.", err);
+        let authToken = null;
+        let currentUserUid = null;
+        let isBackendReady = false;
+        let pollingTimer = null;
+
+        async function initBackend() {
+            if (!WORKER_BASE_URL || WORKER_BASE_URL.includes("您的-worker-名稱")) {
+                console.warn("尚未設定 WORKER_BASE_URL，目前僅啟用單人模式與 QR Code 預覽。");
+                return;
             }
+            try {
+                const resp = await fetch(`${WORKER_BASE_URL}/auth/anonymous`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" }
+                });
+                if (!resp.ok) throw new Error(`Auth failed: ${resp.status}`);
+                const data = await resp.json();
+                authToken = data.idToken;
+                currentUserUid = data.localId;
+                isBackendReady = true;
+            } catch (err) {
+                console.warn("Cloudflare Worker 連線失敗，將以單人模式運作:", err);
+            }
+        }
+
+        // 將一般 JS 物件轉換為 Firestore REST API 所需的 fields 格式
+        function toFirestoreFields(obj) {
+            const fields = {};
+            for (const [k, v] of Object.entries(obj)) {
+                if (v === null || v === undefined) {
+                    fields[k] = { nullValue: null };
+                } else if (typeof v === "string") {
+                    fields[k] = { stringValue: v };
+                } else if (typeof v === "boolean") {
+                    fields[k] = { booleanValue: v };
+                } else if (typeof v === "number") {
+                    fields[k] = Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+                } else if (Array.isArray(v)) {
+                    fields[k] = { arrayValue: { values: v.map(item => ({ stringValue: String(item) })) } };
+                } else if (typeof v === "object") {
+                    fields[k] = { mapValue: { fields: toFirestoreFields(v) } };
+                }
+            }
+            return fields;
+        }
+
+        // 將 Firestore REST API 的 fields 格式還原為一般 JS 物件
+        function fromFirestoreFields(fields = {}) {
+            const obj = {};
+            for (const [k, v] of Object.entries(fields)) {
+                if ("nullValue" in v) obj[k] = null;
+                else if ("stringValue" in v) obj[k] = v.stringValue;
+                else if ("booleanValue" in v) obj[k] = v.booleanValue;
+                else if ("integerValue" in v) obj[k] = Number(v.integerValue);
+                else if ("doubleValue" in v) obj[k] = Number(v.doubleValue);
+                else if ("arrayValue" in v) obj[k] = (v.arrayValue.values || []).map(x => x.stringValue ?? x);
+                else if ("mapValue" in v) obj[k] = fromFirestoreFields(v.mapValue.fields || {});
+            }
+            return obj;
+        }
+
+        async function apiGetRoom(id) {
+            const resp = await fetch(`${WORKER_BASE_URL}/room/${encodeURIComponent(id)}`, {
+                method: "GET",
+                headers: {
+                    "Authorization": `Bearer ${authToken}`
+                }
+            });
+            if (resp.status === 404) return null;
+            if (!resp.ok) throw new Error(`GET room failed: ${resp.status}`);
+            const doc = await resp.json();
+            return doc.fields ? fromFirestoreFields(doc.fields) : null;
+        }
+
+        async function apiSaveRoom(id, payload) {
+            const resp = await fetch(`${WORKER_BASE_URL}/room/${encodeURIComponent(id)}`, {
+                method: "PATCH",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${authToken}`
+                },
+                body: JSON.stringify({ fields: toFirestoreFields(payload) })
+            });
+            if (!resp.ok) throw new Error(`PATCH room failed: ${resp.status}`);
+            return await resp.json();
         }
 
         // ==========================================
@@ -423,7 +466,6 @@
         let mode = 'lobby'; // 'lobby' | 'single' | 'online'
         let roomId = null;
         let myRole = 'host'; // 'host' | 'guest'
-        let unsubscribeRoom = null;
 
         let state = {
             board: [], // 32 items: null or { id, color: 'red'|'black', rank: 1-7, text: '帥', revealed: boolean }
@@ -791,10 +833,9 @@
             state = nextState;
             renderBoard();
 
-            if (mode === 'online' && roomId && isFirebaseReady && currentUser) {
-                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'dark_chess_rooms', roomId);
+            if (mode === 'online' && roomId && isBackendReady && authToken) {
                 try {
-                    await updateDoc(roomRef, {
+                    await apiSaveRoom(roomId, {
                         boardJson: JSON.stringify(state.board),
                         turn: state.turn,
                         hostColor: state.hostColor,
@@ -806,7 +847,7 @@
                         status: state.status
                     });
                 } catch (e) {
-                    console.error("Failed to sync state:", e);
+                    console.error("Failed to sync state via Worker:", e);
                     showToast("連線同步失敗，請檢查網路");
                 }
             } else if (mode === 'single' && !state.winner && state.turn === 'guest') {
@@ -822,7 +863,6 @@
             if (mode !== 'single' || state.turn !== 'guest' || state.winner) return;
             const aiColor = state.guestColor;
             
-            // Collect all possible captures, moves, and hidden flips
             const captures = [];
             const normalMoves = [];
             const flips = [];
@@ -845,7 +885,6 @@
                 }
             }
 
-            // Priority 1: Best Capture
             if (captures.length > 0) {
                 captures.sort((a, b) => b.score - a.score);
                 const pick = captures[0];
@@ -853,14 +892,12 @@
                 return;
             }
 
-            // Priority 2: Flip a hidden piece (most common fun play in dark chess)
             if (flips.length > 0 && (normalMoves.length === 0 || Math.random() < 0.72)) {
                 const pick = flips[Math.floor(Math.random() * flips.length)];
                 executeFlip(pick, 'guest');
                 return;
             }
 
-            // Priority 3: Random normal move
             if (normalMoves.length > 0) {
                 const pick = normalMoves[Math.floor(Math.random() * normalMoves.length)];
                 executeMove(pick.from, pick.to, 'guest');
@@ -912,7 +949,6 @@
                         colorLight: "#ffffff",
                         correctLevel: QRCode.CorrectLevel.M
                     });
-                    // Ensure generated canvas/img is properly centered and visible
                     const generated = container.querySelector('canvas, img');
                     if (generated) {
                         generated.className = 'block mx-auto';
@@ -951,61 +987,64 @@
 
             showQrInvite(roomId);
 
-            if (!isFirebaseReady) {
-                document.getElementById('waitingStatusText').textContent = '目前為預覽模式（未連線雲端），QR Code 已產生但需部署至支援 Firebase 的環境才可跨裝置對戰。';
+            if (!isBackendReady) {
+                document.getElementById('waitingStatusText').textContent = '尚未設定 WORKER_BASE_URL，QR Code 已產生但需填入 Worker 網址後才可跨裝置對戰。';
                 showToast("已產生房間 QR Code（預覽模式）");
                 return;
             }
 
             document.getElementById('waitingStatusText').textContent = '等待對方掃碼加入...';
-            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'dark_chess_rooms', roomId);
-            await setDoc(roomRef, {
-                boardJson: JSON.stringify(state.board),
-                turn: state.turn,
-                hostColor: null,
-                guestColor: null,
-                deadRed: [],
-                deadBlack: [],
-                lastMove: null,
-                winner: null,
-                status: 'waiting',
-                hostUid: currentUser.uid,
-                guestUid: null
-            });
-
-            listenToRoom(roomId);
+            try {
+                await apiSaveRoom(roomId, {
+                    boardJson: JSON.stringify(state.board),
+                    turn: state.turn,
+                    hostColor: null,
+                    guestColor: null,
+                    deadRed: [],
+                    deadBlack: [],
+                    lastMove: null,
+                    winner: null,
+                    status: 'waiting',
+                    hostUid: currentUserUid,
+                    guestUid: null
+                });
+                startPollingRoom(roomId);
+            } catch (e) {
+                console.error(e);
+                document.getElementById('waitingStatusText').textContent = '建立房間失敗，請檢查 Cloudflare Worker 設定與 CORS。';
+                showToast("建立房間失敗");
+            }
         }
 
         async function joinOnlineRoom(id) {
-            if (!isFirebaseReady) {
+            if (!isBackendReady) {
                 showToast("無法連線至房間伺服器。");
                 return;
             }
-            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'dark_chess_rooms', id);
             try {
-                const snap = await getDoc(roomRef);
-                if (!snap.exists()) {
+                const data = await apiGetRoom(id);
+                if (!data) {
                     showToast("找不到該房間，可能已關閉！");
                     return;
                 }
-                const data = snap.data();
                 roomId = id;
                 mode = 'online';
 
-                if (data.hostUid === currentUser.uid) {
+                if (data.hostUid === currentUserUid) {
                     myRole = 'host';
                 } else {
                     myRole = 'guest';
                     if (!data.guestUid) {
-                        await updateDoc(roomRef, {
-                            guestUid: currentUser.uid,
+                        await apiSaveRoom(roomId, {
+                            ...data,
+                            guestUid: currentUserUid,
                             status: 'playing'
                         });
                     }
                 }
 
                 enterGameScreen();
-                listenToRoom(roomId);
+                startPollingRoom(roomId);
                 showToast("已成功加入對戰房間！");
             } catch (e) {
                 console.error(e);
@@ -1013,33 +1052,44 @@
             }
         }
 
-        function listenToRoom(id) {
-            if (unsubscribeRoom) unsubscribeRoom();
-            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'dark_chess_rooms', id);
-            unsubscribeRoom = onSnapshot(roomRef, (snap) => {
-                if (!snap.exists()) return;
-                const d = snap.data();
-                state = {
-                    board: JSON.parse(d.boardJson),
-                    turn: d.turn,
-                    hostColor: d.hostColor,
-                    guestColor: d.guestColor,
-                    deadRed: d.deadRed || [],
-                    deadBlack: d.deadBlack || [],
-                    lastMove: d.lastMove || null,
-                    winner: d.winner || null,
-                    status: d.status || 'waiting'
-                };
+        function startPollingRoom(id) {
+            stopPollingRoom();
+            const poll = async () => {
+                if (mode !== 'online' || roomId !== id) return;
+                try {
+                    const d = await apiGetRoom(id);
+                    if (!d) return;
+                    state = {
+                        board: JSON.parse(d.boardJson),
+                        turn: d.turn,
+                        hostColor: d.hostColor,
+                        guestColor: d.guestColor,
+                        deadRed: d.deadRed || [],
+                        deadBlack: d.deadBlack || [],
+                        lastMove: d.lastMove || null,
+                        winner: d.winner || null,
+                        status: d.status || 'waiting'
+                    };
 
-                if (state.status === 'playing' && !inviteModal.classList.contains('hidden')) {
-                    showToast("對手已掃碼加入，對局開始！");
-                    enterGameScreen();
-                } else if (!gameScreen.classList.contains('hidden')) {
-                    renderBoard();
+                    if (state.status === 'playing' && !inviteModal.classList.contains('hidden')) {
+                        showToast("對手已掃碼加入，對局開始！");
+                        enterGameScreen();
+                    } else if (!gameScreen.classList.contains('hidden')) {
+                        renderBoard();
+                    }
+                } catch (err) {
+                    console.error("Polling error:", err);
                 }
-            }, (err) => {
-                console.error("Snapshot error:", err);
-            });
+            };
+            poll();
+            pollingTimer = setInterval(poll, 1200);
+        }
+
+        function stopPollingRoom() {
+            if (pollingTimer) {
+                clearInterval(pollingTimer);
+                pollingTimer = null;
+            }
         }
 
         // ==========================================
@@ -1085,7 +1135,7 @@
 
         function backToLobby() {
             clearTimeout(aiTimer);
-            if (unsubscribeRoom) { unsubscribeRoom(); unsubscribeRoom = null; }
+            stopPollingRoom();
             mode = 'lobby';
             roomId = null;
             selectedIdx = null;
@@ -1144,10 +1194,10 @@
 
         // App Boot
         window.addEventListener('DOMContentLoaded', async () => {
-            await initFirebase();
+            await initBackend();
             const params = new URLSearchParams(window.location.search);
             const joinId = params.get('room');
-            if (joinId && isFirebaseReady) {
+            if (joinId && isBackendReady) {
                 joinOnlineRoom(joinId);
             }
         });

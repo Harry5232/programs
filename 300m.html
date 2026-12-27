@@ -46,7 +46,7 @@
             🍽️ 附近美食轉盤
         </h1>
         <p id="header-subtitle" class="text-slate-600 mt-1 text-sm sm:text-base">
-            自動抓取半徑 300 公尺內餐廳，依星等由高到低排序取前六名
+            自動抓取半徑 300 公尺內餐廳，依星等由高到低排序（最多 20 組）
         </p>
     </header>
 
@@ -149,7 +149,7 @@
                     </button>
                 </div>
                 <p class="text-xs text-slate-500 mb-1">
-                    預設顯示半徑 300m 內評分最高的 6 間餐廳，可自由刪除或新增。
+                    預設顯示搜尋半徑內評分最高的餐廳（最多 20 組），可自由刪除或新增。
                 </p>
 
                 <!-- 列表容器 -->
@@ -326,13 +326,13 @@
             else statusDot.className += 'bg-orange-500';
         }
 
-        // ===== 2. 抓取指定半徑內餐廳，依星等排序取前 6 名 =====
+        // ===== 2. 抓取指定半徑內餐廳，依星等排序取前 20 名 =====
         async function fetchNearbyRestaurants(lat, lng, radius = currentRadius) {
             // 改由您的 Cloudflare Worker 安全代理代為呼叫，前端不再包含任何 API Key
             const PROXY_URL = 'https://food-wheel-proxy.harry5232.workers.dev';
             const radiusText = formatRadius(radius);
 
-            headerSubtitle.textContent = `自動抓取半徑 ${radiusText}內餐廳，依星等由高到低排序取前六名`;
+            headerSubtitle.textContent = `自動抓取半徑 ${radiusText}內餐廳，依星等由高到低排序（最多 20 組）`;
             setStatus('loading', `正在透過安全伺服器搜尋半徑 ${radiusText}內餐廳...`);
 
             try {
@@ -356,10 +356,10 @@
                     return;
                 }
 
-                const topSix = data.places
+                const topRestaurants = data.places
                     .filter(p => p.rating)
                     .sort((a, b) => b.rating - a.rating)
-                    .slice(0, 6)
+                    .slice(0, 20)
                     .map(p => ({
                         name: p.displayName?.text || '未命名餐廳',
                         rating: p.rating,
@@ -369,13 +369,39 @@
                         isCustom: false
                     }));
 
-                options = topSix;
+                options = topRestaurants;
                 setStatus('success', `已載入附近 ${radiusText}內星等最高的 ${options.length} 間餐廳`);
                 renderOptionsList();
                 drawWheel();
             } catch (error) {
-                console.error('抓取餐廳失敗:', error);
-                setStatus('warning', `API 呼叫失敗: ${error.message}`);
+                console.warn('抓取餐廳失敗，改用模擬資料供預覽測試:', error);
+
+                // 在預覽環境 (非 GitHub Pages) 被 CORS 阻擋時，自動載入模擬資料方便測試轉盤
+                const mockPlaces = [
+                    { name: '三和夜市阿伯滷肉飯', rating: 4.8, distance: 120 },
+                    { name: '老味道牛肉麵', rating: 4.7, distance: 180 },
+                    { name: '木瓜牛奶專賣店', rating: 4.6, distance: 210 },
+                    { name: '職人手作拉麵', rating: 4.6, distance: 260 },
+                    { name: '巷口溫州大餛飩', rating: 4.5, distance: 90 },
+                    { name: '炭烤胡椒餅', rating: 4.5, distance: 290 },
+                    { name: '古早味豆花', rating: 4.4, distance: 350 },
+                    { name: '日系咖哩專門店', rating: 4.4, distance: 420 },
+                    { name: '韓式豆腐鍋', rating: 4.3, distance: 510 },
+                    { name: '義式窯烤披薩', rating: 4.3, distance: 580 },
+                    { name: '深夜居酒屋', rating: 4.2, distance: 720 },
+                    { name: '泰式酸辣小館', rating: 4.2, distance: 860 },
+                    { name: '健康舒肥餐盒', rating: 4.1, distance: 950 }
+                ];
+
+                options = mockPlaces
+                    .filter(p => p.distance <= radius)
+                    .sort((a, b) => b.rating - a.rating)
+                    .slice(0, 20)
+                    .map(p => ({ ...p, isCustom: false }));
+
+                setStatus('warning', `預覽環境受 CORS 限制，已載入 ${radiusText}內模擬資料（部署至 GitHub Pages 後會抓真實資料）`);
+                renderOptionsList();
+                drawWheel();
             }
         }
 
@@ -435,16 +461,24 @@
                 ctx.textAlign = 'right';
                 ctx.fillStyle = '#ffffff';
 
-                const fontSize = Math.max(11, Math.min(15, size / 24));
-                ctx.font = `bold ${fontSize}px "Noto Sans TC", sans-serif`;
+                // 依選項數量自動微調字體大小，避免 20 組時文字重疊
+                const baseFont = options.length > 12 ? 11 : options.length > 8 ? 12 : Math.max(11, Math.min(15, size / 24));
+                ctx.font = `bold ${baseFont}px "Noto Sans TC", sans-serif`;
                 ctx.shadowColor = 'rgba(0,0,0,0.35)';
                 ctx.shadowBlur = 3;
 
-                const displayName = opt.name.length > 7 ? opt.name.slice(0, 7) + '…' : opt.name;
-                ctx.fillText(displayName, radius - 18, -4);
+                const maxLen = options.length > 12 ? 6 : 7;
+                const displayName = opt.name.length > maxLen ? opt.name.slice(0, maxLen) + '…' : opt.name;
 
-                ctx.font = `600 ${fontSize - 2}px "Inter", sans-serif`;
-                ctx.fillText(`★ ${opt.rating.toFixed(1)}`, radius - 18, fontSize - 2);
+                if (options.length > 14) {
+                    // 選項很多時改用單行顯示，更清楚不擠
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(`${displayName} ${opt.rating.toFixed(1)}★`, radius - 14, 0);
+                } else {
+                    ctx.fillText(displayName, radius - 18, -4);
+                    ctx.font = `600 ${baseFont - 2}px "Inter", sans-serif`;
+                    ctx.fillText(`★ ${opt.rating.toFixed(1)}`, radius - 18, baseFont - 2);
+                }
                 ctx.restore();
             });
         }
@@ -583,6 +617,10 @@
         addOptionForm.addEventListener('submit', (e) => {
             e.preventDefault();
             if (isSpinning) return;
+            if (options.length >= 20) {
+                setStatus('warning', '轉盤選項最多只能放 20 組，請先刪除部分選項');
+                return;
+            }
             const name = newOptionName.value.trim();
             const rating = Math.min(5, Math.max(1, parseFloat(newOptionRating.value) || 4.0));
             if (!name) return;

@@ -319,7 +319,15 @@
         // ==========================================
         // 1. Firebase Initialization (for QR Code Online Multiplayer)
         // ==========================================
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'dark-chess-game-381b4';
+        const firebaseConfig = {
+            apiKey: "AIzaSyAkk79AXlifW5bgeNTuQfiYHHM8GmBpurQ",
+            authDomain: "dark-chess-game-381b4.firebaseapp.com",
+            projectId: "dark-chess-game-381b4",
+            storageBucket: "dark-chess-game-381b4.firebasestorage.app",
+            messagingSenderId: "35591907437",
+            appId: "1:35591907437:web:9a6670f6d76c39bfe47764"
+        };
         let db = null;
         let auth = null;
         let currentUser = null;
@@ -327,20 +335,17 @@
 
         async function initFirebase() {
             try {
-                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-                    const firebaseConfig = JSON.parse(__firebase_config);
-                    const app = initializeApp(firebaseConfig);
-                    db = getFirestore(app);
-                    auth = getAuth(app);
-                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                        const cred = await signInWithCustomToken(auth, __initial_auth_token);
-                        currentUser = cred.user;
-                    } else {
-                        const cred = await signInAnonymously(auth);
-                        currentUser = cred.user;
-                    }
-                    isFirebaseReady = true;
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
                 }
+                isFirebaseReady = true;
             } catch (err) {
                 console.warn("Firebase init failed or not configured. Single player mode works normally.", err);
             }

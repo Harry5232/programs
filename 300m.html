@@ -84,6 +84,7 @@
                         <option value="300" selected>300 公尺</option>
                         <option value="600">600 公尺</option>
                         <option value="1000">1 公里</option>
+                        <option value="3000">3 公里</option>
                     </select>
                 </div>
 
@@ -96,11 +97,6 @@
                     <span id="sound-text">音效開啟</span>
                 </button>
             </div>
-
-            <!-- API 提示小字 -->
-            <p class="text-[11px] text-slate-400 mt-4 text-center max-w-md">
-                ※ 提示：已透過 Cloudflare Workers 安全代理串接 Google Maps Places API (New)，保護您的金鑰不外洩。
-            </p>
         </section>
 
         <!-- 右側：新增選項與餐廳清單 -->
@@ -173,11 +169,16 @@
                 <span>•</span>
                 <span id="result-distance">距離 120m</span>
             </div>
-            <div class="flex gap-3">
-                <a id="result-map-link" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition flex items-center justify-center gap-1">
-                    開啟地圖導航
-                </a>
-                <button id="close-modal-btn" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-sm transition cursor-pointer">
+            <div class="flex flex-col gap-2.5">
+                <div class="flex gap-2.5">
+                    <a id="result-map-link" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition flex items-center justify-center gap-1">
+                        開啟地圖導航
+                    </a>
+                    <a id="result-ubereats-link" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition flex items-center justify-center gap-1">
+                        Uber Eats 外送
+                    </a>
+                </div>
+                <button id="close-modal-btn" class="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-sm transition cursor-pointer">
                     關閉
                 </button>
             </div>
@@ -222,6 +223,7 @@
         const resultRating = document.getElementById('result-rating');
         const resultDistance = document.getElementById('result-distance');
         const resultMapLink = document.getElementById('result-map-link');
+        const resultUberEatsLink = document.getElementById('result-ubereats-link');
         const closeModalBtn = document.getElementById('close-modal-btn');
 
         // ===== 音效初始化與播放 =====
@@ -547,6 +549,7 @@
             
             const query = encodeURIComponent(`${winner.name}`);
             resultMapLink.href = `https://www.google.com/maps/search/?api=1&query=${query}`;
+            resultUberEatsLink.href = `https://www.ubereats.com/tw/search?q=${query}`;
 
             resultModal.classList.remove('hidden');
             resultModal.classList.add('flex');
@@ -570,6 +573,8 @@
                 const distBadge = opt.isCustom 
                     ? `<span class="text-[11px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 font-medium">自訂</span>`
                     : `<span class="text-[11px] text-slate-500">${opt.distance}m • 🚶 約 ${estimateSteps(opt.distance).toLocaleString()} 步</span>`;
+                const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(opt.name)}`;
+                const uberEatsUrl = `https://www.ubereats.com/tw/search?q=${encodeURIComponent(opt.name)}`;
 
                 li.innerHTML = `
                     <div class="flex items-center gap-2.5 min-w-0">
@@ -582,13 +587,33 @@
                             </div>
                         </div>
                     </div>
-                    <button 
-                        onclick="removeOption(${index})" 
-                        class="text-slate-400 hover:text-red-500 p-1.5 rounded-lg hover:bg-red-50 transition cursor-pointer shrink-0"
-                        title="刪除此選項"
-                    >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                    </button>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <a 
+                            href="${mapUrl}" 
+                            target="_blank" 
+                            rel="noopener noreferrer" 
+                            class="text-slate-400 hover:text-blue-600 p-1.5 rounded-lg hover:bg-blue-50 transition cursor-pointer"
+                            title="開啟地圖導航"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                        </a>
+                        <a 
+                            href="${uberEatsUrl}" 
+                            target="_blank" 
+                            rel="noopener noreferrer" 
+                            class="text-slate-400 hover:text-emerald-600 p-1.5 rounded-lg hover:bg-emerald-50 transition cursor-pointer"
+                            title="開啟 Uber Eats 外送"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
+                        </a>
+                        <button 
+                            onclick="removeOption(${index})" 
+                            class="text-slate-400 hover:text-red-500 p-1.5 rounded-lg hover:bg-red-50 transition cursor-pointer"
+                            title="刪除此選項"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        </button>
+                    </div>
                 `;
                 optionsList.appendChild(li);
             });

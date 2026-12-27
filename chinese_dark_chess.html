@@ -988,8 +988,8 @@
             showQrInvite(roomId);
 
             if (!isBackendReady) {
-                document.getElementById('waitingStatusText').textContent = '尚未設定 WORKER_BASE_URL，QR Code 已產生但需填入 Worker 網址後才可跨裝置對戰。';
-                showToast("已產生房間 QR Code（預覽模式）");
+                document.getElementById('waitingStatusText').textContent = '目前無法連上後端伺服器，請確認網路連線或 Cloudflare Worker 的 CORS 設定。';
+                showToast("已產生房間 QR Code（離線預覽模式）");
                 return;
             }
 

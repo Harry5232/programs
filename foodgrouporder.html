@@ -56,7 +56,7 @@
             </nav>
 
             <!-- 分享 QR Code 按鈕 (訪客模式自動隱藏) -->
-            <button onclick="openShareModal()" id="btn-share-qr" class="px-3.5 py-2 bg-orange-50 hover:bg-orange-100 text-orange-600 border border-orange-200 rounded-xl text-sm font-semibold transition-colors flex items-center gap-2 shrink-0">
+            <button onclick="openShareModal()" id="btn-share-qr" disabled class="px-3.5 py-2 bg-slate-100 text-slate-400 border border-slate-200 rounded-xl text-sm font-semibold transition-colors flex items-center gap-2 shrink-0 cursor-not-allowed">
                 <i data-lucide="qr-code" class="w-4 h-4"></i>
                 <span class="hidden sm:inline">分享 QR Code</span>
             </button>
@@ -67,9 +67,9 @@
     <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6 pb-24 sm:pb-10">
 
         <!-- ==================== 頁籤 1：上傳與編輯菜單 ==================== -->
-        <section id="tab-upload" class="space-y-6">
-            <!-- 餐廳名稱與 AI 上傳區 -->
-            <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-5">
+        <section id="tab-upload" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <!-- 左側：餐廳名稱與 AI 上傳區 -->
+            <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-5 lg:sticky lg:top-20">
                 <div class="space-y-1.5">
                     <label for="store-name-input" class="block text-sm font-semibold text-slate-700">餐廳名稱</label>
                     <input type="text" id="store-name-input" oninput="handleStoreNameChange(this.value)" placeholder="請輸入餐廳名稱（或上傳菜單由 AI 自動辨識）" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 text-sm">
@@ -94,11 +94,11 @@
                     </div>
 
                     <div class="flex flex-wrap items-center gap-3">
-                        <button onclick="analyzeMenuWithAI()" id="btn-analyze" disabled class="px-5 py-2.5 bg-orange-500 hover:bg-orange-600 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl transition-colors flex items-center gap-2 shadow-sm">
+                        <button onclick="analyzeMenuWithAI()" id="btn-analyze" disabled class="flex-1 sm:flex-none px-5 py-2.5 bg-orange-500 hover:bg-orange-600 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 shadow-sm">
                             <i data-lucide="sparkles" class="w-4 h-4"></i>
                             使用 AI 自動辨識菜單
                         </button>
-                        <button onclick="openShareModal()" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl transition-colors flex items-center gap-2 shadow-sm">
+                        <button onclick="openShareModal()" id="btn-generate-qr" disabled class="flex-1 sm:flex-none px-4 py-2.5 bg-slate-300 text-slate-500 text-sm font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 shadow-sm cursor-not-allowed">
                             <i data-lucide="share-2" class="w-4 h-4"></i>
                             產生點餐 QR Code
                         </button>
@@ -106,8 +106,8 @@
                 </div>
             </div>
 
-            <!-- 菜單品項校對與手動編輯器 -->
-            <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-4">
+            <!-- 右側：菜單品項校對與手動編輯器 -->
+            <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-4">
                 <div class="flex items-center justify-between gap-2 flex-wrap">
                     <div>
                         <h2 class="text-base font-bold text-slate-900">菜單品項編輯</h2>
@@ -356,6 +356,7 @@
             renderMenuEditor();
             renderOrderPage();
             renderSummaryPage();
+            updateQRButtonsState();
             lucide.createIcons();
         });
 
@@ -367,9 +368,16 @@
                 roomId = urlParams.get('room');
                 if (!roomId) {
                     roomId = 'room-' + Math.random().toString(36).substring(2, 8);
-                    const newUrl = new URL(window.location.href);
-                    newUrl.searchParams.set('room', roomId);
-                    window.history.replaceState({}, '', newUrl.toString());
+                    // 僅在一般 http/https 網址環境下更新網址列，避免 blob: / preview 環境觸發 SecurityError
+                    try {
+                        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+                            const newUrl = new URL(window.location.href);
+                            newUrl.searchParams.set('room', roomId);
+                            window.history.replaceState({}, '', newUrl.toString());
+                        }
+                    } catch (historyErr) {
+                        console.warn('無法更新網址列參數（可能處於預覽環境）:', historyErr);
+                    }
                 }
 
                 roomRef = db.collection('rooms').doc(roomId);
@@ -390,6 +398,7 @@
                         renderMenuEditor();
                         renderOrderPage();
                         renderSummaryPage();
+                        updateQRButtonsState();
                     }
                 }, (err) => {
                     console.error('Firestore 監聽失敗:', err);
@@ -438,6 +447,31 @@
         function updateHeaderStoreName() {
             const el = document.getElementById('header-store-name');
             if (el) el.textContent = storeName ? storeName : 'AI 團購點餐系統';
+        }
+
+        // 依菜單狀態控制 QR Code 按鈕（成功上傳並辨識/有品項後才啟用）
+        function updateQRButtonsState() {
+            const isReady = menuItems.length > 0;
+
+            const topBtn = document.getElementById('btn-share-qr');
+            if (topBtn && !isOrderOnlyMode) {
+                topBtn.disabled = !isReady;
+                if (isReady) {
+                    topBtn.className = 'px-3.5 py-2 bg-orange-50 hover:bg-orange-100 text-orange-600 border border-orange-200 rounded-xl text-sm font-semibold transition-colors flex items-center gap-2 shrink-0 cursor-pointer';
+                } else {
+                    topBtn.className = 'px-3.5 py-2 bg-slate-100 text-slate-400 border border-slate-200 rounded-xl text-sm font-semibold transition-colors flex items-center gap-2 shrink-0 cursor-not-allowed';
+                }
+            }
+
+            const genBtn = document.getElementById('btn-generate-qr');
+            if (genBtn) {
+                genBtn.disabled = !isReady;
+                if (isReady) {
+                    genBtn.className = 'flex-1 sm:flex-none px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer';
+                } else {
+                    genBtn.className = 'flex-1 sm:flex-none px-4 py-2.5 bg-slate-300 text-slate-500 text-sm font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 shadow-sm cursor-not-allowed';
+                }
+            }
         }
 
         // ================= 2. 頁籤切換 =================
@@ -572,10 +606,15 @@
 
                 renderMenuEditor();
                 syncMenuToCloud();
+                updateQRButtonsState();
                 showToast(`辨識完成！共匯入 ${menuItems.length} 項餐點`);
             } catch (err) {
                 console.error('AI 辨識失敗:', err);
-                showToast('辨識失敗，請確認 Cloudflare Worker 設定或圖片清晰度', 'error');
+                const isCorsOrNetwork = err instanceof TypeError && err.message === 'Failed to fetch';
+                const msg = isCorsOrNetwork
+                    ? '無法連線至 Cloudflare Worker（可能是 CORS 網域限制：目前僅允許 https://harry5232.github.io 呼叫，請部署到 GitHub Pages 後測試）'
+                    : '辨識失敗，請確認 Cloudflare Worker 設定或圖片清晰度';
+                showToast(msg, 'error');
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = originalHtml;
@@ -615,6 +654,20 @@
             });
             renderMenuEditor();
             syncMenuToCloud();
+            updateQRButtonsState();
+        }
+
+        function updateMenuItem(idx, field, value) {
+            if (!menuItems[idx]) return;
+            menuItems[idx][field] = value;
+            syncMenuToCloud();
+        }
+
+        function removeMenuItem(idx) {
+            menuItems.splice(idx, 1);
+            renderMenuEditor();
+            syncMenuToCloud();
+            updateQRButtonsState();
         }
 
         function updateMenuItem(idx, field, value) {
@@ -1026,6 +1079,10 @@
         }
 
         function openShareModal() {
+            if (menuItems.length === 0) {
+                showToast('請先上傳並辨識菜單（或新增餐點品項）後，再產生 QR Code', 'error');
+                return;
+            }
             const shareUrl = getShareUrl();
             document.getElementById('share-store-title').textContent = storeName || '專屬團購點餐房';
             document.getElementById('share-url-input').value = shareUrl;

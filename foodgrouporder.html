@@ -151,23 +151,9 @@
                         <input type="text" id="customer-name" placeholder="例如：王小明" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm">
                     </div>
 
-                    <!-- 已選品項 -->
-                    <div id="cart-items-list" class="space-y-3 max-h-72 overflow-y-auto pr-1">
+                    <!-- 已選品項（每道餐點各自擁有獨立的快速備註與輸入框） -->
+                    <div id="cart-items-list" class="space-y-3 max-h-96 overflow-y-auto pr-1">
                         <p class="text-sm text-slate-400 text-center py-6">尚未選擇任何餐點</p>
-                    </div>
-
-                    <!-- 常用快速備註標籤（有選擇餐點時才顯示） -->
-                    <div id="cart-notes-section" class="hidden space-y-2 pt-2 border-t border-slate-100">
-                        <p class="text-xs font-semibold text-slate-600">快速備註（點擊套用至整筆訂單或手動輸入）：</p>
-                        <div class="flex flex-wrap gap-1.5" id="quick-notes-container">
-                            <button type="button" onclick="toggleQuickNote(this, '飯少')" class="quick-note-btn px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-200 bg-slate-50 text-slate-600 hover:border-orange-300 transition-colors">飯少</button>
-                            <button type="button" onclick="toggleQuickNote(this, '不要蔥')" class="quick-note-btn px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-200 bg-slate-50 text-slate-600 hover:border-orange-300 transition-colors">不要蔥</button>
-                            <button type="button" onclick="toggleQuickNote(this, '加辣')" class="quick-note-btn px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-200 bg-slate-50 text-slate-600 hover:border-orange-300 transition-colors">加辣</button>
-                            <button type="button" onclick="toggleQuickNote(this, '微糖')" class="quick-note-btn px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-200 bg-slate-50 text-slate-600 hover:border-orange-300 transition-colors">微糖</button>
-                            <button type="button" onclick="toggleQuickNote(this, '少冰')" class="quick-note-btn px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-200 bg-slate-50 text-slate-600 hover:border-orange-300 transition-colors">少冰</button>
-                            <button type="button" onclick="toggleQuickNote(this, '去冰')" class="quick-note-btn px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-200 bg-slate-50 text-slate-600 hover:border-orange-300 transition-colors">去冰</button>
-                        </div>
-                        <input type="text" id="order-note" placeholder="其他備註需求（選填）" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500 text-xs">
                     </div>
 
                     <!-- 總金額與送出 -->
@@ -670,18 +656,6 @@
             updateQRButtonsState();
         }
 
-        function updateMenuItem(idx, field, value) {
-            if (!menuItems[idx]) return;
-            menuItems[idx][field] = value;
-            syncMenuToCloud();
-        }
-
-        function removeMenuItem(idx) {
-            menuItems.splice(idx, 1);
-            renderMenuEditor();
-            syncMenuToCloud();
-        }
-
         // ================= 5. 點餐頁面與購物車 =================
         function renderOrderPage() {
             const container = document.getElementById('order-menu-container');
@@ -741,7 +715,7 @@
             if (existing) {
                 existing.qty += 1;
             } else {
-                cart.push({ id: item.id, name: item.name, price: item.price, qty: 1 });
+                cart.push({ id: item.id, name: item.name, price: item.price, qty: 1, note: '' });
             }
             renderCart();
         }
@@ -750,7 +724,9 @@
             const idx = cart.findIndex(c => c.id === itemId);
             if (idx === -1) return;
             cart[idx].qty += delta;
-            if (cart[idx].qty <= 0) cart.splice(idx, 1);
+            if (cart[idx].qty <= 0) {
+                cart.splice(idx, 1);
+            }
             renderCart();
         }
 
@@ -758,7 +734,6 @@
             const list = document.getElementById('cart-items-list');
             const totalItemsEl = document.getElementById('cart-total-items');
             const totalPriceEl = document.getElementById('cart-total-price');
-            const notesSection = document.getElementById('cart-notes-section');
             if (!list) return;
 
             const totalQty = cart.reduce((sum, c) => sum + c.qty, 0);
@@ -767,54 +742,74 @@
             totalItemsEl.textContent = `${totalQty} 項`;
             totalPriceEl.textContent = `$${totalPrice}`;
 
-            if (notesSection) {
-                notesSection.classList.toggle('hidden', cart.length === 0);
-            }
-
             if (cart.length === 0) {
                 list.innerHTML = `<p class="text-sm text-slate-400 text-center py-6">尚未選擇任何餐點</p>`;
                 return;
             }
 
-            list.innerHTML = cart.map(c => `
-                <div class="flex items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                    <div class="min-w-0">
-                        <p class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(c.name)}</p>
-                        <p class="text-xs text-orange-600 font-medium">$${c.price} × ${c.qty}</p>
+            const quickNotes = ['飯少', '不要蔥', '加辣', '微糖', '少冰', '去冰'];
+
+            list.innerHTML = cart.map(c => {
+                const currentNoteParts = (c.note || '').split(/[、,，]\s*/).filter(Boolean);
+                const quickNoteButtons = quickNotes.map(n => {
+                    const isActive = currentNoteParts.includes(n);
+                    const activeClass = isActive
+                        ? 'bg-orange-100 border-orange-400 text-orange-700'
+                        : 'bg-white border-slate-200 text-slate-500 hover:border-orange-300';
+                    return `<button type="button" onclick="toggleCartItemQuickNote('${c.id}', '${n}')" class="px-2 py-0.5 rounded-md text-[11px] font-medium border transition-colors ${activeClass}">${n}</button>`;
+                }).join('');
+
+                return `
+                    <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(c.name)}</p>
+                                <p class="text-xs text-orange-600 font-medium">$${c.price} × ${c.qty}</p>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button onclick="updateCartQty('${c.id}', -1)" class="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-600">
+                                    <i data-lucide="minus" class="w-3.5 h-3.5"></i>
+                                </button>
+                                <span class="w-5 text-center text-sm font-bold">${c.qty}</span>
+                                <button onclick="updateCartQty('${c.id}', 1)" class="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-600">
+                                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="space-y-1.5 pt-2 border-t border-slate-200/70">
+                            <div class="flex flex-wrap gap-1">
+                                ${quickNoteButtons}
+                            </div>
+                            <input type="text" value="${escapeHtml(c.note || '')}" oninput="updateCartItemNote('${c.id}', this.value)" placeholder="這道餐點的備註（選填）" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-orange-500 text-xs">
+                        </div>
                     </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                        <button onclick="updateCartQty('${c.id}', -1)" class="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-600">
-                            <i data-lucide="minus" class="w-3.5 h-3.5"></i>
-                        </button>
-                        <span class="w-5 text-center text-sm font-bold">${c.qty}</span>
-                        <button onclick="updateCartQty('${c.id}', 1)" class="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-600">
-                            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                        </button>
-                    </div>
-                </div>
-            `).join('');
+                `;
+            }).join('');
             lucide.createIcons();
         }
 
-        function toggleQuickNote(btn, noteText) {
-            const input = document.getElementById('order-note');
-            let parts = input.value.split(/[、,，]\s*/).filter(Boolean);
+        function toggleCartItemQuickNote(itemId, noteText) {
+            const item = cart.find(c => c.id === itemId);
+            if (!item) return;
+            let parts = (item.note || '').split(/[、,，]\s*/).filter(Boolean);
             const idx = parts.indexOf(noteText);
             if (idx === -1) {
                 parts.push(noteText);
-                btn.classList.add('bg-orange-100', 'border-orange-400', 'text-orange-700');
-                btn.classList.remove('bg-slate-50', 'border-slate-200', 'text-slate-600');
             } else {
                 parts.splice(idx, 1);
-                btn.classList.remove('bg-orange-100', 'border-orange-400', 'text-orange-700');
-                btn.classList.add('bg-slate-50', 'border-slate-200', 'text-slate-600');
             }
-            input.value = parts.join('、');
+            item.note = parts.join('、');
+            renderCart();
+        }
+
+        function updateCartItemNote(itemId, value) {
+            const item = cart.find(c => c.id === itemId);
+            if (!item) return;
+            item.note = value;
         }
 
         function submitOrder() {
             const userName = document.getElementById('customer-name').value.trim();
-            const note = document.getElementById('order-note').value.trim();
 
             if (!userName) {
                 showToast('請輸入您的姓名或暱稱', 'error');
@@ -829,90 +824,81 @@
             const newOrder = {
                 id: 'order-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
                 userName,
-                note,
                 timestamp: new Date().toISOString(),
-                items: cart.map(c => ({ name: c.name, price: c.price, qty: c.qty }))
+                items: cart.map(c => ({
+                    name: c.name,
+                    price: c.price,
+                    qty: c.qty,
+                    note: (c.note || '').trim()
+                }))
             };
 
-            const btn = document.getElementById('btn-submit-order');
-            btn.disabled = true;
-
+            orders.push(newOrder);
             if (roomRef) {
                 roomRef.set({
                     orders: firebase.firestore.FieldValue.arrayUnion(newOrder),
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                }, { merge: true }).then(() => {
-                    resetCartAfterSubmit();
-                    showToast('訂單已送出並即時同步！');
-                }).catch(err => {
-                    console.error('送出訂單失敗:', err);
-                    showToast('送出失敗，請稍後再試', 'error');
-                }).finally(() => {
-                    btn.disabled = false;
-                });
-            } else {
-                orders.push(newOrder);
-                resetCartAfterSubmit();
-                renderSummaryPage();
-                btn.disabled = false;
-                showToast('訂單已送出！');
+                }, { merge: true }).catch(err => console.error('寫入訂單失敗:', err));
             }
+
+            showToast(`${userName} 的訂單已送出！`);
+            resetCartAfterSubmit();
+            renderSummaryPage();
         }
 
         function resetCartAfterSubmit() {
             cart = [];
-            document.getElementById('order-note').value = '';
-            document.querySelectorAll('.quick-note-btn').forEach(btn => {
-                btn.classList.remove('bg-orange-100', 'border-orange-400', 'text-orange-700');
-                btn.classList.add('bg-slate-50', 'border-slate-200', 'text-slate-600');
-            });
             renderCart();
         }
 
-        // ================= 6. 點餐統計與管理 =================
+        // ================= 6. 點餐統計頁面 =================
         function switchSummaryView(view) {
             currentSummaryView = view;
-            const byItemBtn = document.getElementById('btn-view-by-item');
-            const byUserBtn = document.getElementById('btn-view-by-user');
+            const btnItem = document.getElementById('btn-view-by-item');
+            const btnUser = document.getElementById('btn-view-by-user');
             if (view === 'by-item') {
-                byItemBtn.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
-                byItemBtn.classList.remove('text-slate-600');
-                byUserBtn.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
-                byUserBtn.classList.add('text-slate-600');
+                btnItem.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
+                btnItem.classList.remove('text-slate-600');
+                btnUser.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
+                btnUser.classList.add('text-slate-600');
             } else {
-                byUserBtn.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
-                byUserBtn.classList.remove('text-slate-600');
-                byItemBtn.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
-                byItemBtn.classList.add('text-slate-600');
+                btnUser.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
+                btnUser.classList.remove('text-slate-600');
+                btnItem.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
+                btnItem.classList.add('text-slate-600');
             }
             renderSummaryPage();
         }
 
         function renderSummaryPage() {
-            const badge = document.getElementById('order-count-badge');
-            if (badge) {
-                badge.textContent = orders.length;
-                badge.classList.toggle('hidden', orders.length === 0);
-            }
-
-            let totalQty = 0;
-            let totalAmount = 0;
-            orders.forEach(o => {
-                (o.items || []).forEach(it => {
-                    totalQty += it.qty;
-                    totalAmount += it.qty * it.price;
-                });
-            });
-
-            document.getElementById('stat-total-orders').textContent = `${orders.length} 筆`;
-            document.getElementById('stat-total-qty').textContent = `${totalQty} 份`;
-            document.getElementById('stat-total-amount').textContent = `$${totalAmount}`;
-
+            const totalOrdersEl = document.getElementById('stat-total-orders');
+            const totalQtyEl = document.getElementById('stat-total-qty');
+            const totalAmountEl = document.getElementById('stat-total-amount');
+            const badgeEl = document.getElementById('order-count-badge');
             const container = document.getElementById('summary-content');
             if (!container) return;
 
+            const totalOrders = orders.length;
+            let totalQty = 0;
+            let totalAmount = 0;
+
+            orders.forEach(o => {
+                (o.items || []).forEach(it => {
+                    totalQty += it.qty || 0;
+                    totalAmount += (it.qty || 0) * (it.price || 0);
+                });
+            });
+
+            if (totalOrdersEl) totalOrdersEl.textContent = `${totalOrders} 筆`;
+            if (totalQtyEl) totalQtyEl.textContent = `${totalQty} 份`;
+            if (totalAmountEl) totalAmountEl.textContent = `$${totalAmount}`;
+            if (badgeEl) {
+                badgeEl.textContent = totalOrders;
+                badgeEl.classList.toggle('hidden', totalOrders === 0);
+            }
+
             if (orders.length === 0) {
-                container.innerHTML = `<p class="text-sm text-slate-400 text-center py-8">目前尚無任何點餐紀錄</p>`;
+                container.innerHTML = `<div class="text-center py-10 text-sm text-slate-400 border border-dashed border-slate-200 rounded-xl">目前尚無任何訂單紀錄</div>`;
                 return;
             }
 
@@ -923,7 +909,8 @@
                         const key = `${it.name}__${it.price}`;
                         if (!map[key]) map[key] = { name: it.name, price: it.price, qty: 0, notes: [] };
                         map[key].qty += it.qty;
-                        if (o.note) map[key].notes.push(`${o.userName}:${o.note}`);
+                        const itemNote = it.note || o.note || '';
+                        if (itemNote) map[key].notes.push(`${o.userName}:${itemNote}`);
                     });
                 });
 
@@ -954,7 +941,7 @@
                                 </button>
                             </div>
                             <ul class="text-sm text-slate-700 space-y-1">
-                                ${(o.items || []).map(it => `<li>• ${escapeHtml(it.name)} × ${it.qty} ($${it.price * it.qty})</li>`).join('')}
+                                ${(o.items || []).map(it => `<li>• ${escapeHtml(it.name)} × ${it.qty} ($${it.price * it.qty})${it.note ? ` <span class="text-xs text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md ml-1">${escapeHtml(it.note)}</span>` : ''}</li>`).join('')}
                             </ul>
                             ${o.note ? `<p class="text-xs text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg inline-block">備註：${escapeHtml(o.note)}</p>` : ''}
                         </div>
@@ -966,7 +953,7 @@
 
         function copySummaryText() {
             if (orders.length === 0) {
-                showToast('目前沒有可複製的統計資料', 'error');
+                showToast('目前沒有可複製的訂單資料', 'error');
                 return;
             }
             const map = {};
@@ -974,132 +961,59 @@
             orders.forEach(o => {
                 (o.items || []).forEach(it => {
                     const key = `${it.name}__${it.price}`;
-                    if (!map[key]) map[key] = { name: it.name, price: it.price, qty: 0 };
+                    if (!map[key]) map[key] = { name: it.name, price: it.price, qty: 0, notes: [] };
                     map[key].qty += it.qty;
                     totalAmount += it.qty * it.price;
+                    const itemNote = it.note || o.note || '';
+                    if (itemNote) map[key].notes.push(`${o.userName}:${itemNote}`);
                 });
             });
 
-            let text = `【${storeName || '團購點餐'} 統計總表】\n`;
+            let text = `【${storeName || '團購點餐'} 點餐統計】\n`;
             Object.values(map).forEach(m => {
-                text += `- ${m.name} × ${m.qty} ($${m.qty * m.price})\n`;
+                text += `- ${m.name} × ${m.qty} 份 ($${m.qty * m.price})${m.notes.length ? ` [備註: ${m.notes.join('、')}]` : ''}\n`;
             });
-            text += `\n總金額：$${totalAmount}（共 ${orders.length} 筆訂單）`;
+            text += `總金額：$${totalAmount}（共 ${orders.length} 筆訂單）`;
 
-            navigator.clipboard.writeText(text).then(() => {
-                showToast('已複製統計總表文字！');
-            }).catch(() => showToast('複製失敗', 'error'));
+            copyToClipboard(text, '已複製統計文字！');
         }
 
-        // 刪除個別訂單
-        function requestDeleteOrder(orderId, userName) {
-            if (isOrderOnlyMode) return;
-            pendingDeleteOrderId = orderId;
-            document.getElementById('delete-order-desc').textContent = `確定要移除「${userName}」的訂單紀錄嗎？此操作無法復原。`;
-            document.getElementById('delete-order-modal').classList.remove('hidden');
-            lucide.createIcons();
-        }
-
-        function closeDeleteOrderModal() {
-            pendingDeleteOrderId = null;
-            document.getElementById('delete-order-modal').classList.add('hidden');
-        }
-
-        function confirmDeleteOrder() {
-            if (!pendingDeleteOrderId) return;
-            const updatedOrders = orders.filter(o => o.id !== pendingDeleteOrderId);
-
-            if (!roomRef) {
-                orders = updatedOrders;
-                renderSummaryPage();
-                closeDeleteOrderModal();
-                showToast('已刪除該筆訂單');
-                return;
-            }
-
-            roomRef.set({
-                orders: updatedOrders,
-                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-            }, { merge: true }).then(() => {
-                closeDeleteOrderModal();
-                showToast('已成功刪除該筆訂單並同步雲端！');
-            }).catch(err => {
-                console.error('刪除訂單失敗:', err);
-                closeDeleteOrderModal();
-                showToast('刪除失敗，請稍後再試', 'error');
-            });
-        }
-
-        // 一鍵清除所有訂單
-        function requestClearAllOrders() {
-            if (isOrderOnlyMode) return;
-            if (orders.length === 0) {
-                showToast('目前沒有任何訂單需要清除', 'error');
-                return;
-            }
-            const desc = document.getElementById('clear-all-orders-desc');
-            if (desc) {
-                desc.textContent = `即將清除目前的全部 ${orders.length} 筆訂單紀錄（會保留菜單），此操作無法復原。`;
-            }
-            document.getElementById('clear-all-orders-modal').classList.remove('hidden');
-            lucide.createIcons();
-        }
-
-        function closeClearAllOrdersModal() {
-            document.getElementById('clear-all-orders-modal').classList.add('hidden');
-        }
-
-        function confirmClearAllOrders() {
-            if (!roomRef) {
-                orders = [];
-                renderSummaryPage();
-                closeClearAllOrdersModal();
-                showToast('已清除所有訂單資料');
-                return;
-            }
-
-            roomRef.set({
-                orders: [],
-                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-            }, { merge: true }).then(() => {
-                closeClearAllOrdersModal();
-                showToast('已成功清除所有訂單並同步雲端！');
-            }).catch(err => {
-                console.error('清除所有訂單失敗:', err);
-                closeClearAllOrdersModal();
-                showToast('清除失敗，請稍後再試', 'error');
-            });
-        }
-
-        // ================= 7. QR Code 分享視窗 =================
-        function getShareUrl() {
-            let base = window.location.href;
-            if (!base.startsWith('http') || base === 'about:srcdoc') {
-                return `https://harry5232.github.io/?room=${roomId}&mode=order`;
-            }
-            const url = new URL(base);
-            url.searchParams.set('room', roomId);
-            url.searchParams.set('mode', 'order');
-            return url.toString();
-        }
-
+        // ================= 7. 分享 QR Code 視窗 =================
         function openShareModal() {
             if (menuItems.length === 0) {
-                showToast('請先上傳並辨識菜單（或新增餐點品項）後，再產生 QR Code', 'error');
+                showToast('請先上傳並辨識菜單後再產生 QR Code', 'error');
                 return;
             }
-            const shareUrl = getShareUrl();
-            document.getElementById('share-store-title').textContent = storeName || '專屬團購點餐房';
-            document.getElementById('share-url-input').value = shareUrl;
-            document.getElementById('share-modal').classList.remove('hidden');
-
+            const modal = document.getElementById('share-modal');
+            const titleEl = document.getElementById('share-store-title');
             const qrContainer = document.getElementById('qrcode');
+            const urlInput = document.getElementById('share-url-input');
+
+            if (titleEl) titleEl.textContent = storeName || '團購點餐';
+
+            let shareUrl = '';
+            try {
+                if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+                    const u = new URL(window.location.href);
+                    u.searchParams.set('room', roomId);
+                    u.searchParams.set('mode', 'order');
+                    shareUrl = u.toString();
+                } else {
+                    shareUrl = `https://harry5232.github.io/?room=${encodeURIComponent(roomId)}&mode=order`;
+                }
+            } catch (e) {
+                shareUrl = `https://harry5232.github.io/?room=${encodeURIComponent(roomId)}&mode=order`;
+            }
+
+            if (urlInput) urlInput.value = shareUrl;
+            modal.classList.remove('hidden');
+
             qrContainer.innerHTML = '';
             try {
                 new QRCode(qrContainer, {
                     text: shareUrl,
-                    width: 190,
-                    height: 190,
+                    width: 180,
+                    height: 180,
                     colorDark: '#0f172a',
                     colorLight: '#ffffff',
                     correctLevel: QRCode.CorrectLevel.M
@@ -1116,29 +1030,99 @@
         }
 
         function copyShareUrl() {
-            const input = document.getElementById('share-url-input');
-            navigator.clipboard.writeText(input.value).then(() => {
-                showToast('已複製點餐連結！');
-            }).catch(() => showToast('複製失敗', 'error'));
+            const url = document.getElementById('share-url-input').value;
+            copyToClipboard(url, '已複製點餐連結！');
         }
 
-        // ================= 8. 工具函式 =================
+        // ================= 8. 刪除 / 清除訂單確認視窗 =================
+        function requestDeleteOrder(orderId, userName) {
+            pendingDeleteOrderId = orderId;
+            const desc = document.getElementById('delete-order-desc');
+            if (desc) desc.textContent = `即將刪除「${userName}」的訂單，此操作無法復原。`;
+            document.getElementById('delete-order-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeDeleteOrderModal() {
+            pendingDeleteOrderId = null;
+            document.getElementById('delete-order-modal').classList.add('hidden');
+        }
+
+        function confirmDeleteOrder() {
+            if (!pendingDeleteOrderId) return;
+            orders = orders.filter(o => o.id !== pendingDeleteOrderId);
+            if (roomRef) {
+                roomRef.set({
+                    orders: orders,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true }).catch(err => console.error('刪除訂單失敗:', err));
+            }
+            closeDeleteOrderModal();
+            renderSummaryPage();
+            showToast('已刪除該筆訂單');
+        }
+
+        function requestClearAllOrders() {
+            if (orders.length === 0) {
+                showToast('目前沒有可清除的訂單', 'error');
+                return;
+            }
+            document.getElementById('clear-all-orders-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeClearAllOrdersModal() {
+            document.getElementById('clear-all-orders-modal').classList.add('hidden');
+        }
+
+        function confirmClearAllOrders() {
+            orders = [];
+            if (roomRef) {
+                roomRef.set({
+                    orders: [],
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true }).catch(err => console.error('清除所有訂單失敗:', err));
+            }
+            closeClearAllOrdersModal();
+            renderSummaryPage();
+            showToast('已清除所有訂單資料');
+        }
+
+        // ================= 9. 工具函式 =================
+        function copyToClipboard(text, successMsg) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg || '已複製到剪貼簿');
+            } catch (e) {
+                showToast('複製失敗，請手動選取複製', 'error');
+            }
+            document.body.removeChild(ta);
+        }
+
         function showToast(message, type = 'success') {
             const container = document.getElementById('toast-container');
-            const el = document.createElement('div');
-            el.className = `px-4 py-2.5 rounded-xl shadow-lg text-sm font-semibold text-white transition-all pointer-events-auto ${
-                type === 'error' ? 'bg-red-600' : 'bg-slate-900'
-            }`;
-            el.textContent = message;
-            container.appendChild(el);
+            if (!container) return;
+            const toast = document.createElement('div');
+            const bg = type === 'error' ? 'bg-red-600' : 'bg-slate-900';
+            toast.className = `${bg} text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg pointer-events-auto transition-all duration-300`;
+            toast.textContent = message;
+            container.appendChild(toast);
             setTimeout(() => {
-                el.classList.add('opacity-0', 'translate-y-2');
-                setTimeout(() => el.remove(), 300);
-            }, 2800);
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-6px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 2600);
         }
 
         function escapeHtml(str) {
-            return String(str || '')
+            if (str === null || str === undefined) return '';
+            return String(str)
                 .replace(/&/g, '&amp;')
                 .replace(/</g, '&lt;')
                 .replace(/>/g, '&gt;')

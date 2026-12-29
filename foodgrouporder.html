@@ -326,6 +326,27 @@
         </div>
     </div>
 
+    <!-- 自訂刪除訂單確認視窗 -->
+    <div id="delete-order-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-xs w-full p-6 shadow-2xl space-y-4 text-center">
+            <div class="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto">
+                <i data-lucide="trash-2" class="w-6 h-6"></i>
+            </div>
+            <div class="space-y-1">
+                <h3 class="text-base font-bold text-slate-900">確定要刪除這筆訂單？</h3>
+                <p id="delete-order-desc" class="text-xs text-slate-500">刪除後將同步更新統計結果，無法復原。</p>
+            </div>
+            <div class="flex gap-2 pt-2">
+                <button onclick="closeDeleteOrderModal()" class="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition-colors">
+                    取消
+                </button>
+                <button onclick="confirmDeleteOrder()" class="flex-1 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition-colors">
+                    確定刪除
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- 自訂 Toast 通知 -->
     <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300">
         <div id="toast-inner" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg flex items-center gap-2">
@@ -360,6 +381,7 @@
         let uploadedMimeType = 'image/jpeg';
         let currentSummaryView = 'by-item';
         let isOrderOnlyMode = false;
+        let pendingDeleteOrderId = null;
 
         // 快速備註選項
         const QUICK_NOTES = ["飯少", "不要蔥", "加辣", "微糖", "少冰", "去冰"];
@@ -492,6 +514,48 @@
                 orders: firebase.firestore.FieldValue.arrayUnion(newOrder),
                 updatedAt: firebase.firestore.FieldValue.serverTimestamp()
             }, { merge: true });
+        }
+
+        function requestDeleteOrder(orderId, userName) {
+            if (isOrderOnlyMode) return;
+            pendingDeleteOrderId = orderId;
+            const desc = document.getElementById('delete-order-desc');
+            if (desc) {
+                desc.textContent = `將刪除「${userName}」的這筆訂單，刪除後統計總表會同步更新。`;
+            }
+            document.getElementById('delete-order-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeDeleteOrderModal() {
+            pendingDeleteOrderId = null;
+            document.getElementById('delete-order-modal').classList.add('hidden');
+        }
+
+        function confirmDeleteOrder() {
+            if (!pendingDeleteOrderId) return;
+            const targetId = pendingDeleteOrderId;
+            const updatedOrders = orders.filter(o => o.id !== targetId);
+
+            if (!roomRef) {
+                orders = updatedOrders;
+                renderSummaryPage();
+                closeDeleteOrderModal();
+                showToast('已刪除該筆訂單');
+                return;
+            }
+
+            roomRef.set({
+                orders: updatedOrders,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true }).then(() => {
+                closeDeleteOrderModal();
+                showToast('已成功刪除該筆訂單並同步雲端！');
+            }).catch(err => {
+                console.error('刪除訂單失敗:', err);
+                closeDeleteOrderModal();
+                showToast('刪除失敗，請稍後再試', 'error');
+            });
         }
 
         function updateHeaderStoreName() {
@@ -971,12 +1035,19 @@
                             const orderTotal = (order.items || []).reduce((sum, it) => sum + (it.price * it.qty), 0);
                             return `
                             <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-2">
-                                <div class="flex items-center justify-between border-b border-slate-200 pb-2">
-                                    <div>
+                                <div class="flex items-center justify-between border-b border-slate-200 pb-2 gap-2">
+                                    <div class="min-w-0">
                                         <span class="font-bold text-slate-900">${escapeHtml(order.userName)}</span>
                                         <span class="text-xs text-slate-400 ml-2">${escapeHtml(order.timestamp || '')}</span>
                                     </div>
-                                    <span class="font-bold text-orange-600">$${orderTotal}</span>
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <span class="font-bold text-orange-600">$${orderTotal}</span>
+                                        ${!isOrderOnlyMode ? `
+                                        <button onclick="requestDeleteOrder('${escapeHtml(order.id)}', '${escapeHtml(order.userName)}')" class="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="刪除此筆訂單">
+                                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                        </button>
+                                        ` : ''}
+                                    </div>
                                 </div>
                                 <ul class="space-y-1.5 text-sm">
                                     ${(order.items || []).map(it => `
@@ -989,6 +1060,7 @@
                             </div>`;
                         }).join('')}
                     </div>`;
+                lucide.createIcons();
             }
         }
 

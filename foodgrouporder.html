@@ -620,7 +620,23 @@
                     body: JSON.stringify(payload)
                 });
 
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                if (!response.ok) {
+                    let errDetail = `HTTP ${response.status}`;
+                    try {
+                        const errJson = await response.json();
+                        if (errJson.error?.message) {
+                            errDetail += ` - ${errJson.error.message}`;
+                        } else if (typeof errJson.error === 'string') {
+                            errDetail += ` - ${errJson.error}`;
+                        }
+                    } catch (_) {}
+                    if (response.status === 429) {
+                        errDetail = '已超過 Gemini API 免費額度限制 (HTTP 429)，請稍候 1 分鐘再試';
+                    } else if (response.status === 503) {
+                        errDetail = 'Google AI 伺服器目前忙碌中 (HTTP 503)，請稍後再試';
+                    }
+                    throw new Error(errDetail);
+                }
                 const data = await response.json();
                 const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
                 if (!text) throw new Error('未取得有效辨識結果');
@@ -653,7 +669,7 @@
                 const isCorsOrNetwork = err instanceof TypeError && err.message === 'Failed to fetch';
                 const msg = isCorsOrNetwork
                     ? '無法連線至 Cloudflare Worker（可能是 CORS 網域限制：目前僅允許 https://harry5232.github.io 呼叫，請部署到 GitHub Pages 後測試）'
-                    : '辨識失敗，請確認 Cloudflare Worker 設定或圖片清晰度';
+                    : `辨識失敗：${err.message || '請確認 Cloudflare Worker 設定或圖片清晰度'}`;
                 showToast(msg, 'error');
             } finally {
                 btn.disabled = false;

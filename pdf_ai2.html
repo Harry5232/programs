@@ -1,0 +1,1589 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDFGear Studio Local - 100% 純本機 PDF 合併・分割・編輯・轉檔工作站</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans TC -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- pdf-lib for Local PDF Creation, Merging, Splitting & Editing -->
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <!-- PDF.js for Rendering Page Previews & PDF-to-Image -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- JSZip for Batch ZIP Downloads -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#fff5f2',
+                            100: '#ffe8e0',
+                            200: '#ffd3c4',
+                            500: '#f95738',
+                            600: '#e03e1f',
+                            700: '#bc2f14',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .drop-active {
+            border-color: #f95738 !important;
+            background-color: #fff5f2 !important;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col md:flex-row overflow-x-hidden">
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 md:px-0"></div>
+
+    <!-- Processing Overlay Modal -->
+    <div id="loadingOverlay" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full flex flex-col items-center text-center border border-slate-100">
+            <div class="w-12 h-12 rounded-full border-4 border-brand-100 border-t-brand-500 animate-spin mb-4"></div>
+            <h3 id="loadingTitle" class="text-base font-bold text-slate-800">本機處理中...</h3>
+            <p id="loadingDesc" class="text-xs text-slate-500 mt-1">所有運算皆在您的裝置瀏覽器內完成</p>
+        </div>
+    </div>
+
+    <!-- Sidebar Navigation -->
+    <aside class="w-full md:w-64 lg:w-72 bg-white border-b md:border-b-0 md:border-r border-slate-200 flex-shrink-0 flex flex-col justify-between z-20">
+        <div>
+            <!-- Brand Header -->
+            <div class="p-4 md:p-5 border-b border-slate-100 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-amber-500 text-white flex items-center justify-center shadow-md shadow-brand-500/20">
+                        <i data-lucide="file-stack" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="font-bold text-base tracking-tight text-slate-900">PDFGear</span>
+                            <span class="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded-md bg-brand-50 text-brand-600 border border-brand-200">Local</span>
+                        </div>
+                        <p class="text-xs text-slate-400">本機無雲端上傳工作站</p>
+                    </div>
+                </div>
+                <!-- Quick Sample Generator on Mobile -->
+                <button onclick="generateAndDownloadSamplePDF()" title="產生測試用範例 PDF" class="md:hidden text-xs px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium flex items-center gap-1">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-brand-500"></i>
+                    範例檔
+                </button>
+            </div>
+
+            <!-- Navigation Menu -->
+            <nav class="p-2 md:p-3 flex md:flex-col gap-1 overflow-x-auto" id="navMenu">
+                <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all whitespace-nowrap bg-brand-50 text-brand-600">
+                    <i data-lucide="layout-grid" class="w-4 h-4 flex-shrink-0"></i>
+                    <span>全能工具箱總覽</span>
+                </button>
+                <button onclick="switchTab('merge')" data-tab="merge" class="nav-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-all whitespace-nowrap">
+                    <i data-lucide="Library" class="w-4 h-4 flex-shrink-0"></i>
+                    <span>合併 PDF</span>
+                </button>
+                <button onclick="switchTab('split')" data-tab="split" class="nav-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-all whitespace-nowrap">
+                    <i data-lucide="scissors" class="w-4 h-4 flex-shrink-0"></i>
+                    <span>分割與提取頁面</span>
+                </button>
+                <button onclick="switchTab('edit')" data-tab="edit" class="nav-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-all whitespace-nowrap">
+                    <i data-lucide="pen-tool" class="w-4 h-4 flex-shrink-0"></i>
+                    <span>頁面編輯與浮水印</span>
+                </button>
+                <button onclick="switchTab('convert')" data-tab="convert" class="nav-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-all whitespace-nowrap">
+                    <i data-lucide="refresh-cw" class="w-4 h-4 flex-shrink-0"></i>
+                    <span>PDF ⇄ 圖片轉檔</span>
+                </button>
+            </nav>
+        </div>
+
+        <!-- Bottom Privacy & Sample Generator Box (Desktop) -->
+        <div class="hidden md:block p-4 space-y-3 border-t border-slate-100">
+            <div class="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200/70">
+                <div class="flex items-center gap-2 text-emerald-800 font-semibold text-xs mb-1">
+                    <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
+                    <span>100% 純本機零外傳</span>
+                </div>
+                <p class="text-[11px] text-emerald-700/90 leading-relaxed">
+                    所有合併、分割、編輯與轉檔均於您的瀏覽器本機記憶體內執行，無任何雲端 API 連線，機密文件絕不外流。
+                </p>
+            </div>
+
+            <button onclick="generateAndDownloadSamplePDF()" class="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium flex items-center justify-center gap-2 transition shadow-xs cursor-pointer">
+                <i data-lucide="file-down" class="w-4 h-4 text-amber-400"></i>
+                <span>下載 4 頁測試用範例 PDF</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <main class="flex-1 flex flex-col min-w-0 max-h-screen md:overflow-y-auto">
+        <!-- Top Header Bar -->
+        <header class="bg-white/80 backdrop-blur-md sticky top-0 z-10 border-b border-slate-200/80 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h1 id="pageTitle" class="text-lg font-bold text-slate-900">全能工具箱總覽</h1>
+                <p id="pageSubtitle" class="text-xs text-slate-500">選擇下方功能模組，100% 在瀏覽器本機快速完成 PDF 處理與轉檔</p>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-slate-100 text-slate-600">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    本機引擎就緒 (pdf-lib & PDF.js)
+                </span>
+            </div>
+        </header>
+
+        <!-- Content Views Container -->
+        <div class="p-4 md:p-6 lg:p-8 max-w-6xl w-full mx-auto flex-1">
+
+            <!-- ==================== 1. DASHBOARD VIEW ==================== -->
+            <section id="view-dashboard" class="tab-view space-y-6">
+                <!-- Hero Banner -->
+                <div class="rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white p-6 md:p-8 shadow-lg relative overflow-hidden">
+                    <div class="relative z-10 max-w-2xl space-y-3">
+                        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-amber-300 text-xs font-medium backdrop-blur-xs">
+                            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                            <span>100% 純本機運算・零雲端連線・無資料外洩風險</span>
+                        </div>
+                        <h2 class="text-2xl md:text-3xl font-bold tracking-tight">在自己電腦本機完成 PDF 合併、分割、編輯與轉檔</h2>
+                        <p class="text-sm text-slate-300 leading-relaxed">
+                            無須安裝龐大軟體、免註冊帳號、無浮水印限制。直接拖曳檔案即可在瀏覽器記憶體內完成合併、拆解頁面、旋轉排序、添加繁體中文浮水印或高畫質雙向圖片轉檔。
+                        </p>
+                        <div class="pt-2 flex flex-wrap gap-3">
+                            <button onclick="switchTab('merge')" class="px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold flex items-center gap-2 transition shadow-md cursor-pointer">
+                                <i data-lucide="library" class="w-4 h-4"></i>
+                                立即合併 PDF
+                            </button>
+                            <button onclick="switchTab('split')" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold flex items-center gap-2 transition backdrop-blur-xs cursor-pointer">
+                                <i data-lucide="scissors" class="w-4 h-4 text-amber-300"></i>
+                                分割與提取頁面
+                            </button>
+                            <button onclick="generateAndDownloadSamplePDF()" class="px-4 py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-200 text-xs font-semibold flex items-center gap-2 transition cursor-pointer">
+                                <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
+                                下載 4 頁範例 PDF 測試
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Feature Cards Grid -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Card 1: Merge -->
+                    <div onclick="switchTab('merge')" class="group bg-white p-5 rounded-2xl border border-slate-200/90 hover:border-brand-500/60 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between">
+                        <div>
+                            <div class="w-11 h-11 rounded-xl bg-orange-50 text-brand-500 flex items-center justify-center mb-4 group-hover:scale-105 transition">
+                                <i data-lucide="library" class="w-5 h-5"></i>
+                            </div>
+                            <h3 class="font-bold text-slate-900 text-base mb-1">合併多個 PDF</h3>
+                            <p class="text-xs text-slate-500 leading-relaxed">將多份 PDF 報告或掃描檔自由上下排序，一鍵於本機無損合併為單一 PDF 文件。</p>
+                        </div>
+                        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-brand-600">
+                            <span>前往合併工具</span>
+                            <i data-lucide="arrow-right" class="w-4 h-4 group-hover:translate-x-1 transition"></i>
+                        </div>
+                    </div>
+
+                    <!-- Card 2: Split -->
+                    <div onclick="switchTab('split')" class="group bg-white p-5 rounded-2xl border border-slate-200/90 hover:border-amber-500/60 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between">
+                        <div>
+                            <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-4 group-hover:scale-105 transition">
+                                <i data-lucide="scissors" class="w-5 h-5"></i>
+                            </div>
+                            <h3 class="font-bold text-slate-900 text-base mb-1">視覺化分割與提取</h3>
+                            <p class="text-xs text-slate-500 leading-relaxed">即時預覽每一頁縮圖，點選特定頁面或輸入頁碼範圍（如 1-3, 5）提取新檔，或逐頁拆解打包 ZIP。</p>
+                        </div>
+                        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-amber-600">
+                            <span>前往分割工具</span>
+                            <i data-lucide="arrow-right" class="w-4 h-4 group-hover:translate-x-1 transition"></i>
+                        </div>
+                    </div>
+
+                    <!-- Card 3: Edit & Watermark -->
+                    <div onclick="switchTab('edit')" class="group bg-white p-5 rounded-2xl border border-slate-200/90 hover:border-emerald-500/60 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between">
+                        <div>
+                            <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4 group-hover:scale-105 transition">
+                                <i data-lucide="pen-tool" class="w-5 h-5"></i>
+                            </div>
+                            <h3 class="font-bold text-slate-900 text-base mb-1">頁面管理與中文浮水印</h3>
+                            <p class="text-xs text-slate-500 leading-relaxed">單頁旋轉 90°、調整順序、刪除多餘頁面、自動編排頁碼，並完美支援嵌入繁體中文防偽斜向浮水印。</p>
+                        </div>
+                        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-emerald-600">
+                            <span>前往編輯工具</span>
+                            <i data-lucide="arrow-right" class="w-4 h-4 group-hover:translate-x-1 transition"></i>
+                        </div>
+                    </div>
+
+                    <!-- Card 4: Convert -->
+                    <div onclick="switchTab('convert')" class="group bg-white p-5 rounded-2xl border border-slate-200/90 hover:border-sky-500/60 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between">
+                        <div>
+                            <div class="w-11 h-11 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center mb-4 group-hover:scale-105 transition">
+                                <i data-lucide="refresh-cw" class="w-5 h-5"></i>
+                            </div>
+                            <h3 class="font-bold text-slate-900 text-base mb-1">PDF ⇄ 高畫質圖片轉檔</h3>
+                            <p class="text-xs text-slate-500 leading-relaxed">將 PDF 各頁輸出為高解析 PNG / JPG 圖檔打包下載；或將多張照片/掃描圖合成一份標準 PDF。</p>
+                        </div>
+                        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-sky-600">
+                            <span>前往格式轉換</span>
+                            <i data-lucide="arrow-right" class="w-4 h-4 group-hover:translate-x-1 transition"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Reference Info Box -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                    <div class="space-y-1">
+                        <h4 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                            <i data-lucide="info" class="w-4 h-4 text-brand-500"></i>
+                            <span>關於本機 PDF 開源技術與隱私說明</span>
+                        </h4>
+                        <p class="text-xs text-slate-500 leading-relaxed">
+                            本應用程式採用開源引擎 <code>pdf-lib</code>（MIT 授權）與 Mozilla <code>PDF.js</code>（Apache-2.0 授權）打造，所有檔案與內容<strong>完全不會傳送至任何外部雲端或 AI 伺服器</strong>，頁面載入後即使斷開網路也能在您電腦本機離線運作！
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==================== 2. MERGE PDF VIEW ==================== -->
+            <section id="view-merge" class="tab-view hidden space-y-6">
+                <!-- Dropzone -->
+                <div id="mergeDropzone" class="border-2 border-dashed border-slate-300 hover:border-brand-500 rounded-2xl bg-white p-8 text-center transition cursor-pointer" onclick="document.getElementById('mergeInput').click()">
+                    <input type="file" id="mergeInput" accept="application/pdf" multiple class="hidden" onchange="handleMergeFiles(this.files)">
+                    <div class="w-14 h-14 rounded-2xl bg-brand-50 text-brand-500 flex items-center justify-center mx-auto mb-3">
+                        <i data-lucide="upload-cloud" class="w-7 h-7"></i>
+                    </div>
+                    <h3 class="text-base font-bold text-slate-800">點擊選擇或拖曳多個 PDF 檔案至此</h3>
+                    <p class="text-xs text-slate-500 mt-1">支援同時加入多份 PDF，加入後可自由調整合併順序</p>
+                    <div class="mt-4 flex justify-center gap-2" onclick="event.stopPropagation()">
+                        <button onclick="document.getElementById('mergeInput').click()" class="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition cursor-pointer">
+                            選擇 PDF 檔案
+                        </button>
+                        <button onclick="addSampleToMerge()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                            + 加入範例 PDF 測試
+                        </button>
+                    </div>
+                </div>
+
+                <!-- File Queue List -->
+                <div id="mergeQueuePanel" class="hidden bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                    <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60">
+                        <div class="flex items-center gap-2">
+                            <span class="text-sm font-bold text-slate-800">待合併清單</span>
+                            <span id="mergeStatsBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-brand-100 text-brand-700 font-semibold">0 個檔案・共 0 頁</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="clearMergeList()" class="text-xs text-slate-500 hover:text-red-600 px-2.5 py-1.5 rounded-lg hover:bg-red-50 transition cursor-pointer">
+                                清空清單
+                            </button>
+                            <button onclick="executeMergePDF()" class="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition cursor-pointer">
+                                <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                                <span>合併並下載 PDF</span>
+                            </button>
+                        </div>
+                    </div>
+                    <ul id="mergeList" class="divide-y divide-slate-100 p-3 space-y-2"></ul>
+                </div>
+            </section>
+
+            <!-- ==================== 3. SPLIT & EXTRACT VIEW ==================== -->
+            <section id="view-split" class="tab-view hidden space-y-6">
+                <!-- Dropzone if empty -->
+                <div id="splitDropzone" class="border-2 border-dashed border-slate-300 hover:border-amber-500 rounded-2xl bg-white p-8 text-center transition cursor-pointer" onclick="document.getElementById('splitInput').click()">
+                    <input type="file" id="splitInput" accept="application/pdf" class="hidden" onchange="handleSplitFile(this.files[0])">
+                    <div class="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-3">
+                        <i data-lucide="scissors" class="w-7 h-7"></i>
+                    </div>
+                    <h3 class="text-base font-bold text-slate-800">選擇要分割或提取頁面的 PDF 檔案</h3>
+                    <p class="text-xs text-slate-500 mt-1">將自動產生所有頁面縮圖，支援點選特定頁面或依範圍拆解</p>
+                    <div class="mt-4 flex justify-center gap-2" onclick="event.stopPropagation()">
+                        <button onclick="document.getElementById('splitInput').click()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold transition cursor-pointer">
+                            選擇 PDF 檔案
+                        </button>
+                        <button onclick="loadSampleIntoSplit()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                            載入 4 頁範例 PDF
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Split Workspace -->
+                <div id="splitWorkspace" class="hidden space-y-4">
+                    <!-- Control Bar -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-4 md:p-5 shadow-xs space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                            <div class="flex items-center gap-3">
+                                <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-xs">PDF</div>
+                                <div>
+                                    <h4 id="splitFileName" class="text-sm font-bold text-slate-800 truncate max-w-xs md:max-w-md">document.pdf</h4>
+                                    <p id="splitPageCountText" class="text-xs text-slate-500">共 0 頁</p>
+                                </div>
+                            </div>
+                            <button onclick="resetSplitWorkspace()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium cursor-pointer">
+                                更換檔案
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+                            <div class="lg:col-span-5">
+                                <label class="block text-xs font-semibold text-slate-700 mb-1.5">頁碼範圍選擇（或直接點擊下方縮圖）</label>
+                                <div class="flex gap-2">
+                                    <input type="text" id="splitRangeInput" placeholder="例如: 1-2, 4" oninput="syncRangeInputToSelection()" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-amber-500">
+                                    <button onclick="selectAllSplitPages(true)" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-medium whitespace-nowrap cursor-pointer">全選</button>
+                                    <button onclick="selectAllSplitPages(false)" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-medium whitespace-nowrap cursor-pointer">清除</button>
+                                </div>
+                            </div>
+                            <div class="lg:col-span-7 flex flex-wrap gap-2 lg:justify-end">
+                                <button onclick="extractSelectedPagesSinglePDF()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer">
+                                    <i data-lucide="file-output" class="w-4 h-4"></i>
+                                    <span>提取選取頁為單一 PDF</span>
+                                </button>
+                                <button onclick="splitSelectedIntoZip()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer">
+                                    <i data-lucide="folder-archive" class="w-4 h-4"></i>
+                                    <span>將選取頁逐頁拆為獨立 PDF (.zip)</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Page Thumbnails Grid -->
+                    <div id="splitThumbGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"></div>
+                </div>
+            </section>
+
+            <!-- ==================== 4. ORGANIZE, ROTATE & WATERMARK VIEW ==================== -->
+            <section id="view-edit" class="tab-view hidden space-y-6">
+                <!-- Dropzone -->
+                <div id="editDropzone" class="border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-2xl bg-white p-8 text-center transition cursor-pointer" onclick="document.getElementById('editInput').click()">
+                    <input type="file" id="editInput" accept="application/pdf" class="hidden" onchange="handleEditFile(this.files[0])">
+                    <div class="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-3">
+                        <i data-lucide="pen-tool" class="w-7 h-7"></i>
+                    </div>
+                    <h3 class="text-base font-bold text-slate-800">載入 PDF 進行頁面旋轉、排序、刪頁或添加浮水印</h3>
+                    <p class="text-xs text-slate-500 mt-1">支援繁體中文斜向浮水印與自動頁尾頁碼標註</p>
+                    <div class="mt-4 flex justify-center gap-2" onclick="event.stopPropagation()">
+                        <button onclick="document.getElementById('editInput').click()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition cursor-pointer">
+                            選擇 PDF 檔案
+                        </button>
+                        <button onclick="loadSampleIntoEdit()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                            載入 4 頁範例 PDF
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Edit Workspace -->
+                <div id="editWorkspace" class="hidden space-y-5">
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                            <div>
+                                <h4 id="editFileName" class="text-sm font-bold text-slate-800">document.pdf</h4>
+                                <p class="text-xs text-slate-500">點擊單頁下方按鈕可旋轉 90°、左右移動順序或移除該頁</p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button onclick="rotateAllEditPages()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium flex items-center gap-1 cursor-pointer">
+                                    <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i> 全部順時針旋轉
+                                </button>
+                                <button onclick="resetEditWorkspace()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium cursor-pointer">
+                                    更換檔案
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Watermark & Page Numbers Controls -->
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end bg-slate-50 p-4 rounded-xl border border-slate-200/70">
+                            <div class="md:col-span-5">
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">防偽浮水印文字（完美支援中英文，留空則不加）</label>
+                                <input type="text" id="watermarkText" placeholder="例如：內部機密・請勿外流" class="w-full px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:border-emerald-500">
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">浮水印顏色</label>
+                                <select id="watermarkColor" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none">
+                                    <option value="#ef4444">警示紅</option>
+                                    <option value="#64748b" selected>沉穩灰</option>
+                                    <option value="#2563eb">商務藍</option>
+                                </select>
+                            </div>
+                            <div class="md:col-span-2 flex items-center h-10">
+                                <label class="inline-flex items-center gap-2 cursor-pointer select-none text-xs font-semibold text-slate-700">
+                                    <input type="checkbox" id="addPageNumbersCheckbox" class="w-4 h-4 rounded text-emerald-600 focus:ring-0">
+                                    <span>自動加入頁碼</span>
+                                </label>
+                            </div>
+                            <div class="md:col-span-3 flex md:justify-end">
+                                <button onclick="saveEditedPDF()" class="w-full md:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer">
+                                    <i data-lucide="download" class="w-4 h-4"></i>
+                                    <span>套用變更並匯出 PDF</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Editable Pages Grid -->
+                    <div id="editThumbGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4"></div>
+                </div>
+            </section>
+
+            <!-- ==================== 5. CONVERT PDF <-> IMAGES VIEW ==================== -->
+            <section id="view-convert" class="tab-view hidden space-y-6">
+                <!-- Mode Switcher -->
+                <div class="inline-flex p-1 rounded-xl bg-slate-200/70">
+                    <button id="btnModePdfToImg" onclick="setConvertMode('pdf2img')" class="px-4 py-2 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs transition cursor-pointer">
+                        PDF 轉高畫質圖片 (PNG / JPG)
+                    </button>
+                    <button id="btnModeImgToPdf" onclick="setConvertMode('img2pdf')" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                        多張圖片合成 PDF
+                    </button>
+                </div>
+
+                <!-- Subview A: PDF to Images -->
+                <div id="subview-pdf2img" class="space-y-5">
+                    <div class="border-2 border-dashed border-slate-300 hover:border-sky-500 rounded-2xl bg-white p-8 text-center transition cursor-pointer" onclick="document.getElementById('pdf2imgInput').click()">
+                        <input type="file" id="pdf2imgInput" accept="application/pdf" class="hidden" onchange="handlePdfToImages(this.files[0])">
+                        <div class="w-14 h-14 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="image" class="w-7 h-7"></i>
+                        </div>
+                        <h3 class="text-base font-bold text-slate-800">選擇 PDF 轉為高解析度圖片</h3>
+                        <p class="text-xs text-slate-500 mt-1">以 2x 高清倍率渲染每一頁，可單張下載或一鍵打包 ZIP</p>
+                        <div class="mt-4 flex flex-wrap justify-center items-center gap-3" onclick="event.stopPropagation()">
+                            <select id="imgExportFormat" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-slate-50">
+                                <option value="image/png">輸出格式：PNG (無損清晰)</option>
+                                <option value="image/jpeg">輸出格式：JPG (檔案較小)</option>
+                            </select>
+                            <button onclick="document.getElementById('pdf2imgInput').click()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition cursor-pointer">
+                                選擇 PDF 開始轉檔
+                            </button>
+                            <button onclick="loadSampleIntoPdf2Img()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                                使用範例 PDF 測試
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Rendered Images Result -->
+                    <div id="pdf2imgResultsPanel" class="hidden bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                            <span id="pdf2imgStatus" class="text-sm font-bold text-slate-800">已轉換 0 張圖片</span>
+                            <button onclick="downloadAllConvertedImagesZip()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+                                <i data-lucide="archive" class="w-4 h-4"></i>
+                                <span>打包全部圖片下載 (.zip)</span>
+                            </button>
+                        </div>
+                        <div id="pdf2imgGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4"></div>
+                    </div>
+                </div>
+
+                <!-- Subview B: Images to PDF -->
+                <div id="subview-img2pdf" class="hidden space-y-5">
+                    <div class="border-2 border-dashed border-slate-300 hover:border-sky-500 rounded-2xl bg-white p-8 text-center transition cursor-pointer" onclick="document.getElementById('img2pdfInput').click()">
+                        <input type="file" id="img2pdfInput" accept="image/png,image/jpeg,image/webp" multiple class="hidden" onchange="handleImgToPdfSelect(this.files)">
+                        <div class="w-14 h-14 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="file-plus-2" class="w-7 h-7"></i>
+                        </div>
+                        <h3 class="text-base font-bold text-slate-800">選擇多張 JPG / PNG / WebP 圖片合成為 PDF</h3>
+                        <p class="text-xs text-slate-500 mt-1">自動適應圖片比例或統一為 A4 滿版排版</p>
+                        <button onclick="event.stopPropagation(); document.getElementById('img2pdfInput').click()" class="mt-4 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition cursor-pointer">
+                            選擇圖片檔案
+                        </button>
+                    </div>
+
+                    <div id="img2pdfQueuePanel" class="hidden bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                            <span id="img2pdfCount" class="text-sm font-bold text-slate-800">已選取 0 張圖片</span>
+                            <div class="flex items-center gap-2">
+                                <select id="img2pdfPageSize" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-slate-50">
+                                    <option value="a4">A4 標準尺寸 (自動置中留白)</option>
+                                    <option value="fit">依原圖尺寸滿版建立頁面</option>
+                                </select>
+                                <button onclick="clearImg2Pdf()" class="text-xs px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer">清空</button>
+                                <button onclick="executeImagesToPDF()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+                                    <i data-lucide="download" class="w-4 h-4"></i>
+                                    <span>匯出合成 PDF</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div id="img2pdfGrid" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3"></div>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <script>
+        // ============================================================================
+        // Initialization & Configuration
+        // ============================================================================
+        const { PDFDocument, rgb, degrees, StandardFonts } = PDFLib;
+
+        // Configure PDF.js worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        // Application State
+        const state = {
+            currentTab: 'dashboard',
+            // Merge state: Array of { id, name, size, bytes (Uint8Array), pageCount }
+            mergeFiles: [],
+            // Split state
+            splitPdfBytes: null,
+            splitFileName: '',
+            splitTotalPages: 0,
+            splitSelectedPages: new Set(), // 1-based page numbers
+            // Edit state
+            editPdfBytes: null,
+            editFileName: '',
+            // Array of { originalIndex (0-based), rotation (0,90,180,270), thumbDataUrl }
+            editPages: [],
+            // Convert state
+            convertedImages: [], // Array of { pageNum, dataUrl, ext }
+            img2pdfFiles: []     // Array of { id, name, dataUrl, type }
+        };
+
+        // Initialize Lucide Icons & Drag-Drop listeners on load
+        window.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            setupDragAndDrop('mergeDropzone', files => handleMergeFiles(files));
+            setupDragAndDrop('splitDropzone', files => files[0] && handleSplitFile(files[0]));
+            setupDragAndDrop('editDropzone', files => files[0] && handleEditFile(files[0]));
+        });
+
+        // ============================================================================
+        // UI Utilities: Tabs, Toasts, Loader & Drag-and-Drop
+        // ============================================================================
+        const tabMeta = {
+            dashboard: { title: '全能工具箱總覽', subtitle: '選擇下方功能模組，100% 在瀏覽器本機快速完成 PDF 處理與轉檔' },
+            merge:     { title: '合併 PDF 檔案', subtitle: '將多份 PDF 自由排序並於本機無損合併為單一檔案' },
+            split:     { title: '分割與提取 PDF 頁面', subtitle: '點選縮圖或輸入頁碼範圍，提取指定頁面或拆解為多份獨立 PDF' },
+            edit:      { title: '頁面旋轉・排序・中文浮水印', subtitle: '視覺化調整頁面方向、順序、自動頁碼與斜向防偽中文浮水印' },
+            convert:   { title: 'PDF ⇄ 圖片雙向轉檔', subtitle: '本機高清渲染 PDF 圖檔，或將多張相片合成為標準 PDF' }
+        };
+
+        function switchTab(tabId) {
+            state.currentTab = tabId;
+            document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+            const target = document.getElementById(`view-${tabId}`);
+            if (target) target.classList.remove('hidden');
+
+            // Update Nav styles
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                if (btn.dataset.tab === tabId) {
+                    btn.className = 'nav-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all whitespace-nowrap bg-brand-50 text-brand-600';
+                } else {
+                    btn.className = 'nav-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-all whitespace-nowrap';
+                }
+            });
+
+            // Update Header
+            if (tabMeta[tabId]) {
+                document.getElementById('pageTitle').textContent = tabMeta[tabId].title;
+                document.getElementById('pageSubtitle').textContent = tabMeta[tabId].subtitle;
+            }
+            lucide.createIcons();
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-slate-900 text-white border-slate-700',
+                error:   'bg-red-600 text-white border-red-700',
+                info:    'bg-indigo-600 text-white border-indigo-700'
+            };
+            toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs font-medium flex items-center justify-between gap-3 transition-all duration-300 ${colors[type] || colors.success}`;
+            toast.innerHTML = `<span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-8px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        function showLoading(title = '本機處理中...', desc = '所有運算皆在您的瀏覽器內完成') {
+            document.getElementById('loadingTitle').textContent = title;
+            document.getElementById('loadingDesc').textContent = desc;
+            const overlay = document.getElementById('loadingOverlay');
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+        }
+
+        function hideLoading() {
+            const overlay = document.getElementById('loadingOverlay');
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
+
+        function setupDragAndDrop(elementId, onFilesCallback) {
+            const el = document.getElementById(elementId);
+            if (!el) return;
+            ['dragenter', 'dragover'].forEach(evt => {
+                el.addEventListener(evt, e => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    el.classList.add('drop-active');
+                });
+            });
+            ['dragleave', 'drop'].forEach(evt => {
+                el.addEventListener(evt, e => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    el.classList.remove('drop-active');
+                });
+            });
+            el.addEventListener('drop', e => {
+                if (e.dataTransfer?.files?.length) {
+                    onFilesCallback(e.dataTransfer.files);
+                }
+            });
+        }
+
+        function formatBytes(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / 1048576).toFixed(2) + ' MB';
+        }
+
+        function triggerBlobDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+        }
+
+        // ============================================================================
+        // Built-in Sample 4-Page PDF Generator (For Instant Zero-File Testing!)
+        // ============================================================================
+        async function createSamplePDFBytes() {
+            const pdfDoc = await PDFDocument.create();
+            const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+            const fontReg = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+            const samplePages = [
+                {
+                    tag: 'EXECUTIVE REPORT 2027 - PAGE 1',
+                    title: 'Enterprise AI & Local Workflow Transformation',
+                    color: rgb(0.97, 0.34, 0.22),
+                    lines: [
+                        '1. Executive Overview:',
+                        'In 2027, 78% of enterprises prioritize local-first document processing combined',
+                        'with hybrid AI summarization to protect confidential financial and legal data.',
+                        '',
+                        'Key Metrics & Highlights:',
+                        '- Annual Productivity Gain: +42% faster contract review turnaround.',
+                        '- Cloud Bandwidth & SaaS Cost Reduction: $185,000 average savings per year.',
+                        '- Data Privacy Compliance: 100% zero-upload local browser execution via WebAssembly.',
+                        '',
+                        'Prepared by: Digital Transformation Strategy Research Lab (Taipei, Taiwan)'
+                    ]
+                },
+                {
+                    tag: 'FINANCIAL & BUDGET ANALYSIS - PAGE 2',
+                    title: 'Q1-Q4 IT Infrastructure & AI Copilot ROI',
+                    color: rgb(0.15, 0.39, 0.92),
+                    lines: [
+                        '2. Departmental Budget & Growth Forecast:',
+                        'Total IT modernization budget grew by 24.5% year-over-year, driven by edge AI tools.',
+                        '',
+                        'Quarterly Adoption Milestones:',
+                        '- Q1: Deployed local PDF merge, split, and digital watermarking across 1,200 staff.',
+                        '- Q2: Integrated LLM executive summarization reducing meeting prep by 6.5 hrs/week.',
+                        '- Q3: Automated invoice PDF-to-Image archival pipeline with 99.4% accuracy.',
+                        '- Q4: Projected net ROI reaches 310% within 12 months of deployment.'
+                    ]
+                },
+                {
+                    tag: 'SECURITY & ARCHITECTURE - PAGE 3',
+                    title: 'Zero-Trust Document Security Protocol',
+                    color: rgb(0.06, 0.62, 0.45),
+                    lines: [
+                        '3. Security Guidelines for Sensitive PDFs:',
+                        'All merger agreements, HR records, and R&D blueprints must undergo local processing.',
+                        '',
+                        'Mandatory Document Controls:',
+                        '- Apply diagonal confidential watermarks prior to external distribution.',
+                        '- Split multi-part appendices so vendors only receive relevant sections.',
+                        '- Verify page numbering and remove draft cover sheets using visual page organizers.'
+                    ]
+                },
+                {
+                    tag: 'ACTION ITEMS & NEXT STEPS - PAGE 4',
+                    title: '2027 Strategic Recommendations & Roadmap',
+                    color: rgb(0.49, 0.23, 0.93),
+                    lines: [
+                        '4. Key Action Items for Leadership:',
+                        'Action 1: Standardize browser-based local PDF toolkits across all regional offices.',
+                        'Action 2: Train legal and finance teams on AI Copilot prompt best practices by March.',
+                        'Action 3: Audit legacy desktop software licenses to consolidate redundant subscriptions.',
+                        '',
+                        'Conclusion:',
+                        'Combining local client-side PDF manipulation with AI intelligence delivers the optimal',
+                        'balance of speed, zero-cost scalability, and strict corporate data sovereignty.'
+                    ]
+                }
+            ];
+
+            for (let i = 0; i < samplePages.length; i++) {
+                const pData = samplePages[i];
+                const page = pdfDoc.addPage([595.28, 841.89]); // A4
+                const { width, height } = page.getSize();
+
+                // Top Accent Header Banner
+                page.drawRectangle({
+                    x: 0, y: height - 110, width, height: 110,
+                    color: pData.color
+                });
+
+                page.drawText(pData.tag, {
+                    x: 48, y: height - 45, size: 10, font: fontBold, color: rgb(1, 0.92, 0.88)
+                });
+                page.drawText(pData.title, {
+                    x: 48, y: height - 75, size: 19, font: fontBold, color: rgb(1, 1, 1)
+                });
+
+                // Body content box
+                let cursorY = height - 165;
+                for (const line of pData.lines) {
+                    const isHeading = line.endsWith(':') && line.length < 55;
+                    page.drawText(line, {
+                        x: 48,
+                        y: cursorY,
+                        size: isHeading ? 13 : 11,
+                        font: isHeading ? fontBold : fontReg,
+                        color: isHeading ? rgb(0.1, 0.14, 0.22) : rgb(0.25, 0.3, 0.38)
+                    });
+                    cursorY -= isHeading ? 26 : 20;
+                }
+
+                // Decorative Visual Chart Bar on Page 2
+                if (i === 1) {
+                    const bars = [
+                        { label: 'Q1 (38%)', w: 140 },
+                        { label: 'Q2 (56%)', w: 210 },
+                        { label: 'Q3 (79%)', w: 300 },
+                        { label: 'Q4 (94%)', w: 370 }
+                    ];
+                    let barY = 260;
+                    for (const b of bars) {
+                        page.drawRectangle({ x: 130, y: barY, width: b.w, height: 18, color: rgb(0.23, 0.51, 0.96) });
+                        page.drawText(b.label, { x: 48, y: barY + 4, size: 10, font: fontBold, color: rgb(0.2, 0.25, 0.35) });
+                        barY -= 32;
+                    }
+                }
+
+                // Footer
+                page.drawText(`PDFGear Studio Local Sample Document  |  Page ${i + 1} of ${samplePages.length}`, {
+                    x: 48, y: 36, size: 9, font: fontReg, color: rgb(0.55, 0.6, 0.68)
+                });
+            }
+
+            return await pdfDoc.save();
+        }
+
+        async function generateAndDownloadSamplePDF() {
+            try {
+                showLoading('正在產生範例 PDF...', '建立 4 頁企業報告測試檔');
+                const bytes = await createSamplePDFBytes();
+                triggerBlobDownload(new Blob([bytes], { type: 'application/pdf' }), 'Sample_Enterprise_AI_Report_2027.pdf');
+                showToast('已下載 4 頁測試用範例 PDF！');
+            } catch (err) {
+                showToast('產生範例失敗：' + err.message, 'error');
+            } finally {
+                hideLoading();
+            }
+        }
+
+        // ============================================================================
+        // 1. MERGE PDF LOGIC
+        // ============================================================================
+        async function handleMergeFiles(fileList) {
+            if (!fileList || !fileList.length) return;
+            showLoading('讀取 PDF 資訊中...', '正在本機解析頁數');
+            try {
+                for (const file of Array.from(fileList)) {
+                    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+                        showToast(`略過非 PDF 檔案：${file.name}`, 'error');
+                        continue;
+                    }
+                    const arrayBuf = await file.arrayBuffer();
+                    const bytes = new Uint8Array(arrayBuf);
+                    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+                    state.mergeFiles.push({
+                        id: crypto.randomUUID(),
+                        name: file.name,
+                        size: bytes.byteLength,
+                        bytes,
+                        pageCount: doc.getPageCount()
+                    });
+                }
+                renderMergeQueue();
+                showToast(`成功加入檔案，目前共 ${state.mergeFiles.length} 份 PDF`);
+            } catch (err) {
+                showToast('讀取 PDF 時發生錯誤，請確認檔案未受密碼鎖定', 'error');
+            } finally {
+                document.getElementById('mergeInput').value = '';
+                hideLoading();
+            }
+        }
+
+        async function addSampleToMerge() {
+            showLoading('載入範例 PDF...');
+            try {
+                const bytes = await createSamplePDFBytes();
+                const idx = state.mergeFiles.length + 1;
+                state.mergeFiles.push({
+                    id: crypto.randomUUID(),
+                    name: `範例報告_Part${idx}.pdf`,
+                    size: bytes.byteLength,
+                    bytes,
+                    pageCount: 4
+                });
+                renderMergeQueue();
+                showToast('已加入範例 PDF（可點擊兩次測試多檔合併）');
+            } finally {
+                hideLoading();
+            }
+        }
+
+        function renderMergeQueue() {
+            const panel = document.getElementById('mergeQueuePanel');
+            const list = document.getElementById('mergeList');
+            const badge = document.getElementById('mergeStatsBadge');
+
+            if (state.mergeFiles.length === 0) {
+                panel.classList.add('hidden');
+                return;
+            }
+            panel.classList.remove('hidden');
+
+            const totalPages = state.mergeFiles.reduce((acc, f) => acc + f.pageCount, 0);
+            badge.textContent = `${state.mergeFiles.length} 個檔案・共 ${totalPages} 頁`;
+
+            list.innerHTML = state.mergeFiles.map((file, index) => `
+                <li class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50/80 border border-slate-200/70 hover:bg-white transition">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="w-7 h-7 rounded-lg bg-brand-100 text-brand-700 font-bold text-xs flex items-center justify-center flex-shrink-0">${index + 1}</span>
+                        <div class="min-w-0">
+                            <p class="text-xs font-bold text-slate-800 truncate">${escapeHtml(file.name)}</p>
+                            <p class="text-[11px] text-slate-500">${file.pageCount} 頁 ・ ${formatBytes(file.size)}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1 flex-shrink-0">
+                        <button onclick="moveMergeItem(${index}, -1)" ${index === 0 ? 'disabled' : ''} class="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-600 disabled:opacity-30 cursor-pointer" title="上移">
+                            <i data-lucide="chevron-up" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="moveMergeItem(${index}, 1)" ${index === state.mergeFiles.length - 1 ? 'disabled' : ''} class="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-600 disabled:opacity-30 cursor-pointer" title="下移">
+                            <i data-lucide="chevron-down" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="removeMergeItem('${file.id}')" class="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 cursor-pointer" title="移除">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </li>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function moveMergeItem(index, dir) {
+            const target = index + dir;
+            if (target < 0 || target >= state.mergeFiles.length) return;
+            const temp = state.mergeFiles[index];
+            state.mergeFiles[index] = state.mergeFiles[target];
+            state.mergeFiles[target] = temp;
+            renderMergeQueue();
+        }
+
+        function removeMergeItem(id) {
+            state.mergeFiles = state.mergeFiles.filter(f => f.id !== id);
+            renderMergeQueue();
+        }
+
+        function clearMergeList() {
+            state.mergeFiles = [];
+            renderMergeQueue();
+        }
+
+        async function executeMergePDF() {
+            if (state.mergeFiles.length < 2) {
+                showToast('請至少加入 2 個 PDF 檔案再進行合併', 'info');
+                return;
+            }
+            showLoading('正在本機合併 PDF...', '高速複製頁面結構中');
+            try {
+                const mergedPdf = await PDFDocument.create();
+                for (const item of state.mergeFiles) {
+                    const srcDoc = await PDFDocument.load(item.bytes);
+                    const copiedPages = await mergedPdf.copyPages(srcDoc, srcDoc.getPageIndices());
+                    copiedPages.forEach(p => mergedPdf.addPage(p));
+                }
+                const mergedBytes = await mergedPdf.save();
+                triggerBlobDownload(new Blob([mergedBytes], { type: 'application/pdf' }), `Merged_${Date.now()}.pdf`);
+                showToast('合併完成！已開始下載 PDF');
+            } catch (err) {
+                showToast('合併失敗：' + err.message, 'error');
+            } finally {
+                hideLoading();
+            }
+        }
+
+        // ============================================================================
+        // 2. SPLIT & EXTRACT PDF LOGIC
+        // ============================================================================
+        async function renderPdfThumbnails(pdfBytes, scale = 0.45) {
+            const loadingTask = pdfjsLib.getDocument({ data: pdfBytes.slice(0) });
+            const pdf = await loadingTask.promise;
+            const thumbs = [];
+            for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+                const page = await pdf.getPage(pageNum);
+                const viewport = page.getViewport({ scale });
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+                await page.render({ canvasContext: ctx, viewport }).promise;
+                thumbs.push(canvas.toDataURL('image/jpeg', 0.82));
+            }
+            return thumbs;
+        }
+
+        async function handleSplitFile(file) {
+            if (!file) return;
+            showLoading('正在產生頁面縮圖...', '於本機渲染預覽畫面');
+            try {
+                const buf = await file.arrayBuffer();
+                await initSplitWorkspace(new Uint8Array(buf), file.name);
+            } catch (err) {
+                showToast('無法解析該 PDF 檔案：' + err.message, 'error');
+            } finally {
+                document.getElementById('splitInput').value = '';
+                hideLoading();
+            }
+        }
+
+        async function loadSampleIntoSplit() {
+            showLoading('載入範例 PDF 縮圖...');
+            try {
+                const bytes = await createSamplePDFBytes();
+                await initSplitWorkspace(bytes, 'Sample_Enterprise_AI_Report_2027.pdf');
+            } finally {
+                hideLoading();
+            }
+        }
+
+        async function initSplitWorkspace(bytes, fileName) {
+            const thumbs = await renderPdfThumbnails(bytes, 0.5);
+            state.splitPdfBytes = bytes;
+            state.splitFileName = fileName;
+            state.splitTotalPages = thumbs.length;
+            state.splitSelectedPages = new Set(thumbs.map((_, i) => i + 1));
+
+            document.getElementById('splitDropzone').classList.add('hidden');
+            document.getElementById('splitWorkspace').classList.remove('hidden');
+            document.getElementById('splitFileName').textContent = fileName;
+            document.getElementById('splitPageCountText').textContent = `共 ${thumbs.length} 頁（點擊縮圖可勾選或取消）`;
+
+            const grid = document.getElementById('splitThumbGrid');
+            grid.innerHTML = thumbs.map((dataUrl, idx) => {
+                const pNum = idx + 1;
+                return `
+                    <div id="splitCard-${pNum}" onclick="toggleSplitPage(${pNum})" class="group relative rounded-2xl border-2 border-amber-500 bg-amber-50/30 p-2.5 cursor-pointer transition select-none shadow-xs">
+                        <div class="relative aspect-[1/1.414] bg-white rounded-xl overflow-hidden border border-slate-200 flex items-center justify-center">
+                            <img src="${dataUrl}" alt="Page ${pNum}" class="max-w-full max-h-full object-contain">
+                            <div id="splitCheck-${pNum}" class="absolute top-2 right-2 w-6 h-6 rounded-full bg-amber-500 text-white flex items-center justify-center text-xs font-bold shadow">✓</div>
+                        </div>
+                        <div class="mt-2 text-center text-xs font-semibold text-slate-700">第 ${pNum} 頁</div>
+                    </div>
+                `;
+            }).join('');
+
+            updateSplitRangeTextFromSet();
+        }
+
+        function toggleSplitPage(pageNum) {
+            if (state.splitSelectedPages.has(pageNum)) {
+                state.splitSelectedPages.delete(pageNum);
+            } else {
+                state.splitSelectedPages.add(pageNum);
+            }
+            refreshSplitCardsUI();
+            updateSplitRangeTextFromSet();
+        }
+
+        function selectAllSplitPages(selectAll) {
+            state.splitSelectedPages.clear();
+            if (selectAll) {
+                for (let i = 1; i <= state.splitTotalPages; i++) state.splitSelectedPages.add(i);
+            }
+            refreshSplitCardsUI();
+            updateSplitRangeTextFromSet();
+        }
+
+        function refreshSplitCardsUI() {
+            for (let i = 1; i <= state.splitTotalPages; i++) {
+                const card = document.getElementById(`splitCard-${i}`);
+                const check = document.getElementById(`splitCheck-${i}`);
+                if (!card || !check) continue;
+                if (state.splitSelectedPages.has(i)) {
+                    card.className = 'group relative rounded-2xl border-2 border-amber-500 bg-amber-50/30 p-2.5 cursor-pointer transition select-none shadow-xs';
+                    check.className = 'absolute top-2 right-2 w-6 h-6 rounded-full bg-amber-500 text-white flex items-center justify-center text-xs font-bold shadow';
+                    check.textContent = '✓';
+                } else {
+                    card.className = 'group relative rounded-2xl border-2 border-slate-200 bg-white p-2.5 cursor-pointer transition select-none opacity-65 hover:opacity-100';
+                    check.className = 'absolute top-2 right-2 w-6 h-6 rounded-full bg-slate-200 text-slate-500 flex items-center justify-center text-xs font-bold';
+                    check.textContent = '';
+                }
+            }
+        }
+
+        function updateSplitRangeTextFromSet() {
+            const sorted = Array.from(state.splitSelectedPages).sort((a, b) => a - b);
+            if (!sorted.length) {
+                document.getElementById('splitRangeInput').value = '';
+                return;
+            }
+            const ranges = [];
+            let start = sorted[0], prev = sorted[0];
+            for (let i = 1; i < sorted.length; i++) {
+                if (sorted[i] === prev + 1) {
+                    prev = sorted[i];
+                } else {
+                    ranges.push(start === prev ? `${start}` : `${start}-${prev}`);
+                    start = prev = sorted[i];
+                }
+            }
+            ranges.push(start === prev ? `${start}` : `${start}-${prev}`);
+            document.getElementById('splitRangeInput').value = ranges.join(', ');
+        }
+
+        function syncRangeInputToSelection() {
+            const raw = document.getElementById('splitRangeInput').value;
+            const nextSet = new Set();
+            const parts = raw.split(',');
+            for (const part of parts) {
+                const trimmed = part.trim();
+                if (!trimmed) continue;
+                if (trimmed.includes('-')) {
+                    const [a, b] = trimmed.split('-').map(n => parseInt(n.trim(), 10));
+                    if (!isNaN(a) && !isNaN(b)) {
+                        const min = Math.max(1, Math.min(a, b));
+                        const max = Math.min(state.splitTotalPages, Math.max(a, b));
+                        for (let p = min; p <= max; p++) nextSet.add(p);
+                    }
+                } else {
+                    const num = parseInt(trimmed, 10);
+                    if (!isNaN(num) && num >= 1 && num <= state.splitTotalPages) {
+                        nextSet.add(num);
+                    }
+                }
+            }
+            state.splitSelectedPages = nextSet;
+            refreshSplitCardsUI();
+        }
+
+        function resetSplitWorkspace() {
+            state.splitPdfBytes = null;
+            document.getElementById('splitWorkspace').classList.add('hidden');
+            document.getElementById('splitDropzone').classList.remove('hidden');
+        }
+
+        async function extractSelectedPagesSinglePDF() {
+            const pages = Array.from(state.splitSelectedPages).sort((a, b) => a - b);
+            if (!pages.length) {
+                showToast('請至少選取 1 個頁面', 'error');
+                return;
+            }
+            showLoading('正在提取選取頁面...');
+            try {
+                const srcDoc = await PDFDocument.load(state.splitPdfBytes);
+                const newDoc = await PDFDocument.create();
+                const indices = pages.map(p => p - 1);
+                const copied = await newDoc.copyPages(srcDoc, indices);
+                copied.forEach(p => newDoc.addPage(p));
+                const outBytes = await newDoc.save();
+                const base = state.splitFileName.replace(/\.pdf$/i, '');
+                triggerBlobDownload(new Blob([outBytes], { type: 'application/pdf' }), `${base}_extracted.pdf`);
+                showToast(`已成功提取 ${pages.length} 頁並下載！`);
+            } catch (err) {
+                showToast('提取失敗：' + err.message, 'error');
+            } finally {
+                hideLoading();
+            }
+        }
+
+        async function splitSelectedIntoZip() {
+            const pages = Array.from(state.splitSelectedPages).sort((a, b) => a - b);
+            if (!pages.length) {
+                showToast('請至少選取 1 個頁面', 'error');
+                return;
+            }
+            showLoading('正在拆解為獨立 PDF 並打包 ZIP...');
+            try {
+                const srcDoc = await PDFDocument.load(state.splitPdfBytes);
+                const zip = new JSZip();
+                const base = state.splitFileName.replace(/\.pdf$/i, '');
+
+                for (const pNum of pages) {
+                    const singleDoc = await PDFDocument.create();
+                    const [copied] = await singleDoc.copyPages(srcDoc, [pNum - 1]);
+                    singleDoc.addPage(copied);
+                    const singleBytes = await singleDoc.save();
+                    zip.file(`${base}_page_${String(pNum).padStart(2, '0')}.pdf`, singleBytes);
+                }
+
+                const zipBlob = await zip.generateAsync({ type: 'blob' });
+                triggerBlobDownload(zipBlob, `${base}_split_pages.zip`);
+                showToast(`已將 ${pages.length} 頁拆解打包為 ZIP 下載！`);
+            } catch (err) {
+                showToast('拆解失敗：' + err.message, 'error');
+            } finally {
+                hideLoading();
+            }
+        }
+
+        // ============================================================================
+        // 3. ORGANIZE, ROTATE & CHINESE WATERMARK LOGIC
+        // ============================================================================
+        async function handleEditFile(file) {
+            if (!file) return;
+            showLoading('載入頁面編輯器...');
+            try {
+                const buf = await file.arrayBuffer();
+                await initEditWorkspace(new Uint8Array(buf), file.name);
+            } catch (err) {
+                showToast('載入 PDF 失敗：' + err.message, 'error');
+            } finally {
+                document.getElementById('editInput').value = '';
+                hideLoading();
+            }
+        }
+
+        async function loadSampleIntoEdit() {
+            showLoading('載入範例 PDF 至編輯器...');
+            try {
+                const bytes = await createSamplePDFBytes();
+                await initEditWorkspace(bytes, 'Sample_Enterprise_AI_Report_2027.pdf');
+            } finally {
+                hideLoading();
+            }
+        }
+
+        async function initEditWorkspace(bytes, fileName) {
+            const thumbs = await renderPdfThumbnails(bytes, 0.5);
+            state.editPdfBytes = bytes;
+            state.editFileName = fileName;
+            state.editPages = thumbs.map((thumbDataUrl, idx) => ({
+                originalIndex: idx,
+                rotation: 0,
+                thumbDataUrl
+            }));
+
+            document.getElementById('editDropzone').classList.add('hidden');
+            document.getElementById('editWorkspace').classList.remove('hidden');
+            document.getElementById('editFileName').textContent = `${fileName}（目前共 ${state.editPages.length} 頁）`;
+            renderEditGrid();
+        }
+
+        function renderEditGrid() {
+            const grid = document.getElementById('editThumbGrid');
+            document.getElementById('editFileName').textContent = `${state.editFileName}（目前共 ${state.editPages.length} 頁）`;
+
+            grid.innerHTML = state.editPages.map((p, idx) => `
+                <div class="bg-white rounded-2xl border border-slate-200 p-3 flex flex-col justify-between shadow-xs">
+                    <div class="relative aspect-[1/1.414] bg-slate-50 rounded-xl overflow-hidden border border-slate-100 flex items-center justify-center p-2">
+                        <img src="${p.thumbDataUrl}" alt="Page" style="transform: rotate(${p.rotation}deg)" class="max-w-full max-h-full object-contain transition-transform duration-300">
+                        <span class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-semibold">
+                            #${idx + 1} (原第 ${p.originalIndex + 1} 頁)
+                        </span>
+                        ${p.rotation !== 0 ? `<span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">+${p.rotation}°</span>` : ''}
+                    </div>
+                    <div class="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between gap-1">
+                        <button onclick="moveEditPage(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 disabled:opacity-30 cursor-pointer" title="往前移">
+                            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="rotateEditPage(${idx})" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold flex items-center gap-1 cursor-pointer" title="旋轉 90°">
+                            <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i> 旋轉
+                        </button>
+                        <button onclick="deleteEditPage(${idx})" class="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 cursor-pointer" title="刪除此頁">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="moveEditPage(${idx}, 1)" ${idx === state.editPages.length - 1 ? 'disabled' : ''} class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 disabled:opacity-30 cursor-pointer" title="往後移">
+                            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function rotateEditPage(idx) {
+            state.editPages[idx].rotation = (state.editPages[idx].rotation + 90) % 360;
+            renderEditGrid();
+        }
+
+        function rotateAllEditPages() {
+            state.editPages.forEach(p => { p.rotation = (p.rotation + 90) % 360; });
+            renderEditGrid();
+        }
+
+        function moveEditPage(idx, dir) {
+            const target = idx + dir;
+            if (target < 0 || target >= state.editPages.length) return;
+            const tmp = state.editPages[idx];
+            state.editPages[idx] = state.editPages[target];
+            state.editPages[target] = tmp;
+            renderEditGrid();
+        }
+
+        function deleteEditPage(idx) {
+            if (state.editPages.length <= 1) {
+                showToast('PDF 至少需保留 1 頁！', 'error');
+                return;
+            }
+            state.editPages.splice(idx, 1);
+            renderEditGrid();
+        }
+
+        function resetEditWorkspace() {
+            state.editPdfBytes = null;
+            state.editPages = [];
+            document.getElementById('editWorkspace').classList.add('hidden');
+            document.getElementById('editDropzone').classList.remove('hidden');
+        }
+
+        // Renders full CJK / Traditional Chinese text onto a transparent PNG via HTML5 Canvas
+        // so pdf-lib can stamp crisp Chinese watermarks without needing external 15MB CJK font files!
+        function createChineseWatermarkPngDataUrl(text, colorHex) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 900;
+            canvas.height = 240;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.font = 'bold 54px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+            ctx.fillStyle = colorHex;
+            ctx.globalAlpha = 0.22;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+            return canvas.toDataURL('image/png');
+        }
+
+        async function saveEditedPDF() {
+            if (!state.editPages.length) return;
+            showLoading('正在套用頁面變更與浮水印...');
+            try {
+                const srcDoc = await PDFDocument.load(state.editPdfBytes);
+                const outDoc = await PDFDocument.create();
+
+                const wmText = document.getElementById('watermarkText').value.trim();
+                const wmColor = document.getElementById('watermarkColor').value;
+                const addPageNums = document.getElementById('addPageNumbersCheckbox').checked;
+
+                let wmImage = null;
+                if (wmText) {
+                    const pngUrl = createChineseWatermarkPngDataUrl(wmText, wmColor);
+                    wmImage = await outDoc.embedPng(pngUrl);
+                }
+
+                const helvetica = addPageNums ? await outDoc.embedFont(StandardFonts.Helvetica) : null;
+
+                for (let i = 0; i < state.editPages.length; i++) {
+                    const item = state.editPages[i];
+                    const [copiedPage] = await outDoc.copyPages(srcDoc, [item.originalIndex]);
+                    const existingRotation = copiedPage.getRotation().angle;
+                    copiedPage.setRotation(degrees((existingRotation + item.rotation) % 360));
+
+                    const { width, height } = copiedPage.getSize();
+
+                    // Stamp Chinese/English Watermark diagonally across center
+                    if (wmImage) {
+                        const targetW = Math.min(width * 0.8, 440);
+                        const targetH = targetW * (240 / 900);
+                        copiedPage.drawImage(wmImage, {
+                            x: (width - targetW) / 2 + 30,
+                            y: (height - targetH) / 2 - 40,
+                            width: targetW,
+                            height: targetH,
+                            rotate: degrees(32)
+                        });
+                    }
+
+                    // Optional Page Numbering
+                    if (addPageNums && helvetica) {
+                        const label = `${i + 1} / ${state.editPages.length}`;
+                        copiedPage.drawText(label, {
+                            x: width / 2 - 14,
+                            y: 18,
+                            size: 10,
+                            font: helvetica,
+                            color: rgb(0.4, 0.45, 0.52)
+                        });
+                    }
+
+                    outDoc.addPage(copiedPage);
+                }
+
+                const savedBytes = await outDoc.save();
+                const base = state.editFileName.replace(/\.pdf$/i, '');
+                triggerBlobDownload(new Blob([savedBytes], { type: 'application/pdf' }), `${base}_edited.pdf`);
+                showToast('編輯完成！已匯出全新 PDF');
+            } catch (err) {
+                showToast('匯出失敗：' + err.message, 'error');
+            } finally {
+                hideLoading();
+            }
+        }
+
+        // ============================================================================
+        // 4. CONVERT PDF <-> IMAGES LOGIC
+        // ============================================================================
+        function setConvertMode(mode) {
+            const btnA = document.getElementById('btnModePdfToImg');
+            const btnB = document.getElementById('btnModeImgToPdf');
+            if (mode === 'pdf2img') {
+                document.getElementById('subview-pdf2img').classList.remove('hidden');
+                document.getElementById('subview-img2pdf').classList.add('hidden');
+                btnA.className = 'px-4 py-2 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs transition cursor-pointer';
+                btnB.className = 'px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+            } else {
+                document.getElementById('subview-pdf2img').classList.add('hidden');
+                document.getElementById('subview-img2pdf').classList.remove('hidden');
+                btnB.className = 'px-4 py-2 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs transition cursor-pointer';
+                btnA.className = 'px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+            }
+        }
+
+        async function handlePdfToImages(file) {
+            if (!file) return;
+            showLoading('正在高畫質渲染 PDF 各頁為圖片...');
+            try {
+                const buf = await file.arrayBuffer();
+                await executePdfBytesToImages(new Uint8Array(buf));
+            } catch (err) {
+                showToast('PDF 轉圖片失敗：' + err.message, 'error');
+            } finally {
+                document.getElementById('pdf2imgInput').value = '';
+                hideLoading();
+            }
+        }
+
+        async function loadSampleIntoPdf2Img() {
+            showLoading('正在將範例 PDF 轉為高清圖片...');
+            try {
+                const bytes = await createSamplePDFBytes();
+                await executePdfBytesToImages(bytes);
+            } finally {
+                hideLoading();
+            }
+        }
+
+        async function executePdfBytesToImages(bytes) {
+            const mime = document.getElementById('imgExportFormat').value;
+            const ext = mime === 'image/png' ? 'png' : 'jpg';
+            const loadingTask = pdfjsLib.getDocument({ data: bytes.slice(0) });
+            const pdf = await loadingTask.promise;
+
+            state.convertedImages = [];
+            for (let p = 1; p <= pdf.numPages; p++) {
+                const page = await pdf.getPage(p);
+                const viewport = page.getViewport({ scale: 2.0 }); // 2x Retina HD quality
+                const canvas = document.createElement('canvas');
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+                const ctx = canvas.getContext('2d');
+                await page.render({ canvasContext: ctx, viewport }).promise;
+                const dataUrl = canvas.toDataURL(mime, 0.92);
+                state.convertedImages.push({ pageNum: p, dataUrl, ext });
+            }
+
+            document.getElementById('pdf2imgResultsPanel').classList.remove('hidden');
+            document.getElementById('pdf2imgStatus').textContent = `已成功轉換 ${state.convertedImages.length} 張高畫質 ${ext.toUpperCase()} 圖片`;
+
+            document.getElementById('pdf2imgGrid').innerHTML = state.convertedImages.map(item => `
+                <div class="bg-slate-50 rounded-xl border border-slate-200 p-2.5 flex flex-col justify-between">
+                    <div class="aspect-[1/1.414] bg-white rounded-lg overflow-hidden border border-slate-100 flex items-center justify-center">
+                        <img src="${item.dataUrl}" alt="Page ${item.pageNum}" class="max-w-full max-h-full object-contain">
+                    </div>
+                    <div class="mt-2.5 flex items-center justify-between">
+                        <span class="text-xs font-semibold text-slate-700">第 ${item.pageNum} 頁</span>
+                        <a href="${item.dataUrl}" download="page_${item.pageNum}.${item.ext}" class="text-xs font-semibold text-sky-600 hover:underline">下載單張</a>
+                    </div>
+                </div>
+            `).join('');
+            showToast(`轉換完成！共產生 ${state.convertedImages.length} 張圖檔`);
+        }
+
+        async function downloadAllConvertedImagesZip() {
+            if (!state.convertedImages.length) return;
+            showLoading('正在打包圖片為 ZIP...');
+            try {
+                const zip = new JSZip();
+                for (const item of state.convertedImages) {
+                    const base64Data = item.dataUrl.split(',')[1];
+                    zip.file(`page_${String(item.pageNum).padStart(2, '0')}.${item.ext}`, base64Data, { base64: true });
+                }
+                const blob = await zip.generateAsync({ type: 'blob' });
+                triggerBlobDownload(blob, `PDF_Images_${Date.now()}.zip`);
+                showToast('已下載全部圖片 ZIP 壓縮檔！');
+            } finally {
+                hideLoading();
+            }
+        }
+
+        // Images -> PDF
+        async function handleImgToPdfSelect(files) {
+            if (!files || !files.length) return;
+            for (const file of Array.from(files)) {
+                if (!file.type.startsWith('image/')) continue;
+                const dataUrl = await readFileAsDataUrl(file);
+                state.img2pdfFiles.push({
+                    id: crypto.randomUUID(),
+                    name: file.name,
+                    dataUrl
+                });
+            }
+            document.getElementById('img2pdfInput').value = '';
+            renderImg2PdfQueue();
+        }
+
+        function readFileAsDataUrl(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function renderImg2PdfQueue() {
+            const panel = document.getElementById('img2pdfQueuePanel');
+            if (!state.img2pdfFiles.length) {
+                panel.classList.add('hidden');
+                return;
+            }
+            panel.classList.remove('hidden');
+            document.getElementById('img2pdfCount').textContent = `已選取 ${state.img2pdfFiles.length} 張圖片`;
+            document.getElementById('img2pdfGrid').innerHTML = state.img2pdfFiles.map((img, i) => `
+                <div class="relative group rounded-xl border border-slate-200 p-2 bg-slate-50">
+                    <div class="aspect-square bg-white rounded-lg overflow-hidden flex items-center justify-center">
+                        <img src="${img.dataUrl}" class="max-w-full max-h-full object-contain">
+                    </div>
+                    <p class="mt-1.5 text-[11px] text-slate-600 truncate">#${i + 1} ${escapeHtml(img.name)}</p>
+                    <button onclick="removeImg2PdfItem('${img.id}')" class="absolute top-3 right-3 w-6 h-6 rounded-full bg-red-600 text-white text-xs flex items-center justify-center opacity-85 hover:opacity-100 cursor-pointer">✕</button>
+                </div>
+            `).join('');
+        }
+
+        function removeImg2PdfItem(id) {
+            state.img2pdfFiles = state.img2pdfFiles.filter(item => item.id !== id);
+            renderImg2PdfQueue();
+        }
+
+        function clearImg2Pdf() {
+            state.img2pdfFiles = [];
+            renderImg2PdfQueue();
+        }
+
+        // Normalize any image (PNG/JPEG/WebP) via Canvas to clean PNG bytes for pdf-lib embedding
+        function normalizeImageToPngBytes(dataUrl) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.naturalWidth;
+                    canvas.height = img.naturalHeight;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0);
+                    resolve({
+                        pngDataUrl: canvas.toDataURL('image/png'),
+                        width: img.naturalWidth,
+                        height: img.naturalHeight
+                    });
+                };
+                img.onerror = reject;
+                img.src = dataUrl;
+            });
+        }
+
+        async function executeImagesToPDF() {
+            if (!state.img2pdfFiles.length) return;
+            showLoading('正在將圖片合成為 PDF...');
+            try {
+                const pdfDoc = await PDFDocument.create();
+                const sizingMode = document.getElementById('img2pdfPageSize').value;
+
+                for (const item of state.img2pdfFiles) {
+                    const norm = await normalizeImageToPngBytes(item.dataUrl);
+                    const embedded = await pdfDoc.embedPng(norm.pngDataUrl);
+
+                    if (sizingMode === 'fit') {
+                        const page = pdfDoc.addPage([norm.width, norm.height]);
+                        page.drawImage(embedded, { x: 0, y: 0, width: norm.width, height: norm.height });
+                    } else {
+                        // A4 Portrait or Landscape auto-fit with margin
+                        const isLandscape = norm.width > norm.height;
+                        const pageW = isLandscape ? 841.89 : 595.28;
+                        const pageH = isLandscape ? 595.28 : 841.89;
+                        const margin = 28;
+                        const availW = pageW - margin * 2;
+                        const availH = pageH - margin * 2;
+                        const ratio = Math.min(availW / norm.width, availH / norm.height);
+                        const drawW = norm.width * ratio;
+                        const drawH = norm.height * ratio;
+
+                        const page = pdfDoc.addPage([pageW, pageH]);
+                        page.drawImage(embedded, {
+                            x: (pageW - drawW) / 2,
+                            y: (pageH - drawH) / 2,
+                            width: drawW,
+                            height: drawH
+                        });
+                    }
+                }
+
+                const pdfBytes = await pdfDoc.save();
+                triggerBlobDownload(new Blob([pdfBytes], { type: 'application/pdf' }), `Images_Merged_${Date.now()}.pdf`);
+                showToast('圖片已成功合成為 PDF 下載！');
+            } catch (err) {
+                showToast('合成失敗：' + err.message, 'error');
+            } finally {
+                hideLoading();
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+    </script>
+</body>
+</html>
